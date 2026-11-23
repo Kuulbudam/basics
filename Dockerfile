@@ -2,13 +2,13 @@
 #   docker build -t basics .
 # Multi-arch (Oracle's free servers are ARM): the CI builds linux/amd64 and linux/arm64.
 
-FROM python:3.12-slim AS build
+FROM python:3.15-slim AS build
 ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /build
 COPY basics-backend/requirements.txt .
 RUN python -m venv /venv && /venv/bin/pip install -r requirements.txt
 
-FROM python:3.12-slim
+FROM python:3.15-slim
 LABEL org.opencontainers.image.title="basics" \
       org.opencontainers.image.description="Basics: AI learning diagnosis for schools"
 
