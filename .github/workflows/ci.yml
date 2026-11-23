@@ -66,7 +66,7 @@ jobs:
           pip install bandit
           cd basics-backend && bandit -q -r app -ll --ini .bandit
       - name: No secrets committed (gitleaks)
-        uses: gitleaks/gitleaks-action@v2
+        uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
