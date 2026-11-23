@@ -1,0 +1,20 @@
+# Python
+**/.venv/
+**/.vlm-venv/
+**/__pycache__/
+*.pyc
+**/.pytest_cache/
+
+# Local data and secrets: never commit these
+**/.env
+**/.env.*
+!**/.env.example
+*.db
+*.db-wal
+*.db-shm
+**/uploads/
+deploy/backups/
+
+# Editors and OS
+.DS_Store
+.idea/

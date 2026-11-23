@@ -1,0 +1,17 @@
+**/.venv
+**/.vlm-venv
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/*.db
+**/*.db-*
+**/uploads
+**/.env
+**/.env.*
+!**/.env.example
+.git
+.github
+deploy/backups
+basics-backend/tests
+basics-backend/vlm_tests
+**/.DS_Store

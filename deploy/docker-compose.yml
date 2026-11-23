@@ -1,0 +1,139 @@
+# Production stack for one server (for example Oracle Cloud's Always Free VM).
+#
+#   cp .env.example .env    # then fill it in (setup-server.sh does this for you)
+#   docker compose up -d
+#
+# Only Caddy is reachable from the internet (ports 80 and 443). The app, the
+# worker and PostgreSQL talk on a private network and expose no ports. The
+# database has no route to the internet at all.
+
+name: basics
+
+x-app: &app
+  image: ${BASICS_IMAGE:-basics:latest}
+  build:
+    context: ..
+    dockerfile: Dockerfile
+  restart: unless-stopped
+  env_file: .env
+  environment:
+    DATABASE_URL: postgresql://basics:${POSTGRES_PASSWORD}@db:5432/basics
+    BASICS_ENV: production
+    BASICS_DEV_MODE: "0"
+    BASICS_STORAGE: local
+    BASICS_UPLOAD_DIR: /data/uploads
+  volumes:
+    - uploads:/data/uploads
+  depends_on:
+    db:
+      condition: service_healthy
+  networks: [internal, egress]     # egress: to reach the AI API and the email service
+  read_only: true
+  tmpfs: [/tmp]
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  logging:
+    driver: json-file
+    options: {max-size: "20m", max-file: "5"}
+
+services:
+  web:
+    <<: *app
+    environment:
+      DATABASE_URL: postgresql://basics:${POSTGRES_PASSWORD}@db:5432/basics
+      BASICS_ENV: production
+      BASICS_DEV_MODE: "0"
+      BASICS_STORAGE: local
+      BASICS_UPLOAD_DIR: /data/uploads
+      BASICS_RUN_WORKER: "0"
+      FORWARDED_ALLOW_IPS: "*"        # only Caddy can reach this container (private network)
+    mem_limit: ${WEB_MEMORY:-1500m}
+
+  worker:
+    <<: *app
+    command: ["python", "-m", "app.worker"]
+    healthcheck:
+      disable: true
+    mem_limit: ${WORKER_MEMORY:-1g}
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: basics
+      POSTGRES_USER: basics
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+    command:
+      - postgres
+      - -c
+      - max_connections=100
+      - -c
+      - shared_buffers=${PG_SHARED_BUFFERS:-512MB}
+      - -c
+      - effective_cache_size=${PG_CACHE:-2GB}
+      - -c
+      - log_min_duration_statement=1000
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U basics -d basics"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [internal]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: ${DB_MEMORY:-2g}
+    logging:
+      driver: json-file
+      options: {max-size: "20m", max-file: "5"}
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      BASICS_DOMAIN: ${BASICS_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [web]
+    networks: [internal, public]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: json-file
+      options: {max-size: "20m", max-file: "5"}
+
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      BACKUP_PASSPHRASE: ${BACKUP_PASSPHRASE}
+    volumes:
+      - ./backups:/backups
+      - ./backup.sh:/backup.sh:ro
+    entrypoint: ["/bin/sh", "/backup.sh"]
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [internal]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  pgdata:
+  uploads:
+  caddy_data:
+  caddy_config:
+
+networks:
+  internal:
+    internal: true     # no route to the internet: the database lives only here
+  egress:              # outbound only (nothing is published on it)
+  public:

@@ -1,0 +1,169 @@
+# Putting Basics online for free
+
+You will set up four free accounts, then run one script on a server. It takes
+about an hour the first time.
+
+| What | Free service | Why this one |
+|---|---|---|
+| Server (app, database, HTTPS, backups) | Oracle Cloud "Always Free" | Never sleeps. 2 CPUs, 12 GB memory, 200 GB disk. Needs a card to verify you; it is not charged on Always Free. |
+| AI | Groq | Free tier, fast, and Groq does not train on your data. |
+| Email (sign-in codes, password resets) | Brevo | 300 emails a day free. |
+| Code, tests, deploys | GitHub | Already set up in this repository. |
+
+> **Why not Google Gemini's free tier?** Google's terms say free-tier prompts may be
+> read by people and used to improve their products, and the API may not be used in
+> apps likely to be used by under-18s. Many students are under 18 and their work is
+> personal data. Use Gemini only on a paid plan.
+
+> **Why not Render's free tier?** It works (see the end of this file), but it sleeps
+> after 15 minutes (the next visitor waits about a minute), has 0.1 CPU, and its free
+> database is deleted after 30 days. Fine for a demo, not for a school.
+
+---
+
+## 1. Get the free accounts
+
+1. **Groq**: sign up at console.groq.com, then API Keys, Create. Copy the key.
+2. **Brevo**: sign up at brevo.com. Go to SMTP & API, SMTP tab. Note the SMTP login
+   and create an SMTP key. Under Senders, add and verify the email address the codes
+   will come from.
+3. **Oracle Cloud**: sign up at cloud.oracle.com/free. Pick a home region close to
+   your users (for Nigeria, for example, Johannesburg or a European region). Once in:
+   Compute, Instances, Create instance:
+   - Image: **Ubuntu 24.04**
+   - Shape: **Ampere, VM.Standard.A1.Flex, 2 OCPU, 12 GB** (stay inside the Always Free limit)
+   - Add your SSH public key (or let Oracle make one and download it)
+   - If it says "out of capacity", try again later or pick another availability domain.
+4. In the instance's **Virtual Cloud Network, Security List**, add Ingress rules for
+   TCP ports **80** and **443** from `0.0.0.0/0`.
+
+## 2. Let the server read this repository
+
+The repository is private, so the server needs a read-only key:
+
+```bash
+ssh ubuntu@YOUR_SERVER_IP
+ssh-keygen -t ed25519 -N "" -f ~/.ssh/github_deploy
+cat ~/.ssh/github_deploy.pub
+```
+
+On GitHub: this repository, Settings, Deploy keys, Add deploy key. Paste it. Leave
+"Allow write access" **off**. Then on the server:
+
+```bash
+printf 'Host github.com\n  IdentityFile ~/.ssh/github_deploy\n' >> ~/.ssh/config
+git clone git@github.com:Kuulbudam/basics.git
+cd basics/deploy
+```
+
+## 3. Install and start
+
+```bash
+bash setup-server.sh you@example.com
+```
+
+The first run installs Docker, turns on the firewall and automatic security
+updates, switches SSH to keys only, and writes `.env` with strong generated
+passwords. Your address is printed (for example `https://129-151-10-20.sslip.io`).
+No domain is needed; if you buy one later, see "Your own domain" below.
+
+Now fill in your keys:
+
+```bash
+nano .env
+```
+
+Set `BASICS_SMTP_USER`, `BASICS_SMTP_PASSWORD`, `BASICS_SMTP_FROM` (the sender you
+verified in Brevo) and `BASICS_AI_API_KEY` (Groq). Save, then run the script again:
+
+```bash
+bash setup-server.sh you@example.com
+```
+
+It builds Basics and starts it. HTTPS is set up automatically within a minute.
+
+**Copy `BACKUP_PASSPHRASE` from `.env` into a password manager now.** Without it,
+the backups cannot be opened.
+
+## 4. Create your first school
+
+```bash
+sudo docker compose exec web python -m app.cli create-school \
+  --name "Victory University" --admin-name "Ada Nwosu" --admin-email ada@victory.edu
+```
+
+It prints a temporary password. Sign in with it; you will be asked to choose a new
+one. Then add instructors and students under User management.
+
+Never run `seed-demo` on the live server (it refuses in production anyway).
+
+## 5. Automatic updates from GitHub (optional)
+
+Every push to `main` is tested. To have passing changes go live by themselves:
+
+1. On the server: `ssh-keygen -t ed25519 -N "" -f ~/.ssh/actions && cat ~/.ssh/actions.pub >> ~/.ssh/authorized_keys`
+2. On GitHub: Settings, Secrets and variables, Actions, New repository secret:
+   - `DEPLOY_HOST`: the server IP
+   - `DEPLOY_USER`: `ubuntu`
+   - `DEPLOY_PATH`: `/home/ubuntu/basics`
+   - `DEPLOY_SSH_KEY`: the output of `cat ~/.ssh/actions` (the private key)
+3. Settings, Environments, New environment `production`. You can add yourself as a
+   required reviewer so every deploy waits for your click.
+
+To update by hand instead: `cd ~/basics/deploy && sudo bash update.sh`
+
+---
+
+## AI limits (read this)
+
+The server can handle hundreds of students at once. **The free AI quota is the real
+limit.** Groq's free plan allows roughly 1,000 requests a day per model (check your
+limits at console.groq.com/settings/limits). What uses it:
+
+| Action | AI requests (with `BASICS_STRATEGY=single`) |
+|---|---|
+| Building Basics for a lesson note | 1, plus 1 per key concept (about 10 to 15) |
+| A student opening a concept for the first time | 1 (after that it is reused for everyone in the school) |
+| A mastery answer | 1 |
+| A submitted test | about 2 per written question |
+| A photographed page | 1 more per page |
+
+What Basics does to stretch the quota:
+- Anything already built is stored and reused, across every server process.
+- When a model hits its limit, the next model in `BASICS_AI_FALLBACK_MODELS` is
+  tried (each has its own quota).
+- Background work that hits the limit waits and retries later instead of failing.
+- `BASICS_AI_DAILY_LIMIT_SCHOOL` and `_ROGUE` stop one school or one learner from
+  using everything.
+
+When a school relies on it daily, move to Groq's paid Developer tier (pay per use,
+no monthly fee) or another provider. Only `.env` changes; no code.
+
+Photographed scripts are read by `BASICS_VISION_MODEL`. Groq lists its vision
+model as a *preview*, which can be retired at short notice. If uploads start
+failing, check console.groq.com/docs/vision and update that one line.
+
+## Your own domain
+
+Point an A record for, say, `basics.yourschool.edu` at the server IP. In `.env` set
+`BASICS_DOMAIN`, `BASICS_PUBLIC_URL` (with `https://`) and `BASICS_TRUSTED_HOSTS` to
+it, then `sudo docker compose up -d`. Caddy gets the new certificate itself.
+
+## The quick alternative: Render (no card, but sleeps)
+
+For a demo only. Create a free PostgreSQL database at neon.tech (Render's own free
+database is deleted after 30 days). On render.com: New, Web Service, connect this
+repository, runtime Docker. Environment variables:
+
+```
+DATABASE_URL=<Neon connection string>
+BASICS_ENV=production
+BASICS_PUBLIC_URL=https://<your-service>.onrender.com
+BASICS_TRUSTED_HOSTS=<your-service>.onrender.com
+BASICS_STORAGE=database          # Render's disk is wiped on every restart
+BASICS_WEB_WORKERS=1
+BASICS_WORKER_THREADS=1
+FORWARDED_ALLOW_IPS=*
+BASICS_DB_POOL_MAX=5
++ the SMTP and AI lines from deploy/.env.example
+```

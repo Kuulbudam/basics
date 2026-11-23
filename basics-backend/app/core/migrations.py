@@ -1,0 +1,359 @@
+"""Database schema, as numbered migrations.
+
+The SQL is deliberately plain so it runs unchanged on SQLite (local) and
+PostgreSQL (production): text ids, text timestamps (UTC ISO-8601), integer
+flags and JSON stored as text.
+
+TENANCY: every school-owned table carries organization_id. A user whose
+role is 'rogue' has no organization; the CHECK on users enforces that
+invariant in the database itself, not only in application code."""
+
+MIGRATIONS: list[tuple[str, list[str]]] = [
+    (
+        "0001_init",
+        [
+            # ---------------- tenants and people ----------------
+            """CREATE TABLE organizations (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                slug TEXT NOT NULL UNIQUE,
+                status TEXT NOT NULL DEFAULT 'active',
+                licence_limit INTEGER NOT NULL DEFAULT 2500,
+                settings_json TEXT NOT NULL DEFAULT '{}',
+                created_at TEXT NOT NULL
+            )""",
+            """CREATE TABLE users (
+                id TEXT PRIMARY KEY,
+                organization_id TEXT REFERENCES organizations(id),
+                role TEXT NOT NULL,
+                name TEXT NOT NULL,
+                email TEXT NOT NULL UNIQUE,
+                password_hash TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'Active',
+                level TEXT,
+                department TEXT,
+                matric TEXT,
+                must_change_password INTEGER NOT NULL DEFAULT 0,
+                failed_logins INTEGER NOT NULL DEFAULT 0,
+                locked_until TEXT,
+                created_at TEXT NOT NULL,
+                last_login_at TEXT,
+                CHECK (role IN ('student', 'instructor', 'admin', 'rogue')),
+                CHECK (
+                    (role = 'rogue' AND organization_id IS NULL)
+                    OR (role <> 'rogue' AND organization_id IS NOT NULL)
+                )
+            )""",
+            "CREATE UNIQUE INDEX ux_users_matric ON users(organization_id, matric) WHERE matric IS NOT NULL",
+            "CREATE INDEX ix_users_org ON users(organization_id, role)",
+            """CREATE TABLE sessions (
+                token_hash TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                last_seen_at TEXT NOT NULL
+            )""",
+            "CREATE INDEX ix_sessions_user ON sessions(user_id)",
+            """CREATE TABLE login_challenges (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                code_hash TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                attempts INTEGER NOT NULL DEFAULT 0,
+                consumed INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL
+            )""",
+            # ---------------- courses ----------------
+            """CREATE TABLE courses (
+                id TEXT PRIMARY KEY,
+                organization_id TEXT NOT NULL REFERENCES organizations(id),
+                code TEXT NOT NULL,
+                title TEXT NOT NULL,
+                instructor_id TEXT REFERENCES users(id),
+                lessons_total INTEGER NOT NULL DEFAULT 0,
+                join_code TEXT NOT NULL UNIQUE,
+                status TEXT NOT NULL DEFAULT 'Published',
+                created_at TEXT NOT NULL,
+                UNIQUE (organization_id, code)
+            )""",
+            """CREATE TABLE course_schedule (
+                id TEXT PRIMARY KEY,
+                course_id TEXT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+                weekday TEXT NOT NULL,
+                start_time TEXT NOT NULL,
+                room TEXT NOT NULL DEFAULT ''
+            )""",
+            "CREATE INDEX ix_schedule_course ON course_schedule(course_id)",
+            """CREATE TABLE enrollments (
+                course_id TEXT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+                user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                created_at TEXT NOT NULL,
+                PRIMARY KEY (course_id, user_id)
+            )""",
+            "CREATE INDEX ix_enrollments_user ON enrollments(user_id)",
+            # ---------------- notes / lessons (Lecture Basics + Basics Thread) ----------------
+            """CREATE TABLE notes (
+                id TEXT PRIMARY KEY,
+                organization_id TEXT REFERENCES organizations(id),
+                owner_id TEXT NOT NULL REFERENCES users(id),
+                course_id TEXT REFERENCES courses(id) ON DELETE SET NULL,
+                kind TEXT NOT NULL DEFAULT 'lesson',
+                title TEXT NOT NULL,
+                subject TEXT NOT NULL DEFAULT '',
+                module TEXT NOT NULL DEFAULT '',
+                position INTEGER NOT NULL DEFAULT 0,
+                body TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'draft',
+                meta_json TEXT NOT NULL DEFAULT '{}',
+                engine_note_id TEXT,
+                map_json TEXT,
+                basics_status TEXT NOT NULL DEFAULT 'none',
+                basics_error TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )""",
+            "CREATE INDEX ix_notes_org ON notes(organization_id, course_id)",
+            "CREATE INDEX ix_notes_owner ON notes(owner_id)",
+            """CREATE TABLE note_comments (
+                id TEXT PRIMARY KEY,
+                note_id TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+                user_id TEXT NOT NULL REFERENCES users(id),
+                body TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )""",
+            """CREATE TABLE note_comment_likes (
+                comment_id TEXT NOT NULL REFERENCES note_comments(id) ON DELETE CASCADE,
+                user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                PRIMARY KEY (comment_id, user_id)
+            )""",
+            """CREATE TABLE note_progress (
+                note_id TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+                user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                done INTEGER NOT NULL DEFAULT 0,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY (note_id, user_id)
+            )""",
+            # ---------------- tests, submissions ----------------
+            """CREATE TABLE tests (
+                id TEXT PRIMARY KEY,
+                organization_id TEXT NOT NULL REFERENCES organizations(id),
+                course_id TEXT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+                title TEXT NOT NULL,
+                kind TEXT NOT NULL DEFAULT 'Test',
+                status TEXT NOT NULL DEFAULT 'Draft',
+                due_at TEXT,
+                created_by TEXT NOT NULL REFERENCES users(id),
+                questions_json TEXT NOT NULL DEFAULT '[]',
+                settings_json TEXT NOT NULL DEFAULT '{}',
+                created_at TEXT NOT NULL
+            )""",
+            "CREATE INDEX ix_tests_org ON tests(organization_id, course_id)",
+            """CREATE TABLE submissions (
+                id TEXT PRIMARY KEY,
+                organization_id TEXT NOT NULL REFERENCES organizations(id),
+                test_id TEXT NOT NULL REFERENCES tests(id) ON DELETE CASCADE,
+                student_id TEXT NOT NULL REFERENCES users(id),
+                status TEXT NOT NULL DEFAULT 'processing',
+                integrity TEXT NOT NULL DEFAULT 'None',
+                score REAL,
+                max_score REAL,
+                answers_json TEXT NOT NULL DEFAULT '[]',
+                source TEXT NOT NULL DEFAULT 'student',
+                uploaded_by TEXT REFERENCES users(id),
+                transcription TEXT,
+                diagnosis_json TEXT,
+                feedback TEXT,
+                graded_by TEXT REFERENCES users(id),
+                error TEXT,
+                submitted_at TEXT NOT NULL,
+                graded_at TEXT
+            )""",
+            "CREATE INDEX ix_submissions_org ON submissions(organization_id, test_id)",
+            "CREATE INDEX ix_submissions_student ON submissions(student_id)",
+            """CREATE TABLE submission_files (
+                id TEXT PRIMARY KEY,
+                submission_id TEXT NOT NULL REFERENCES submissions(id) ON DELETE CASCADE,
+                path TEXT NOT NULL,
+                original_name TEXT NOT NULL,
+                page_no INTEGER NOT NULL DEFAULT 1,
+                question_no INTEGER NOT NULL DEFAULT 1
+            )""",
+            # ---------------- Basics: units, sets, progress, mastery ----------------
+            """CREATE TABLE basics_units (
+                unit_id TEXT PRIMARY KEY,
+                organization_id TEXT REFERENCES organizations(id),
+                owner_id TEXT REFERENCES users(id),
+                note_id TEXT REFERENCES notes(id) ON DELETE CASCADE,
+                mode TEXT NOT NULL,
+                concept TEXT NOT NULL,
+                subject TEXT NOT NULL DEFAULT '',
+                unit_json TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )""",
+            "CREATE INDEX ix_units_note ON basics_units(note_id)",
+            "CREATE INDEX ix_units_owner ON basics_units(owner_id)",
+            """CREATE TABLE basics_sets (
+                id TEXT PRIMARY KEY,
+                organization_id TEXT NOT NULL REFERENCES organizations(id),
+                owner_id TEXT NOT NULL REFERENCES users(id),
+                submission_id TEXT NOT NULL REFERENCES submissions(id) ON DELETE CASCADE,
+                course_id TEXT REFERENCES courses(id) ON DELETE SET NULL,
+                title TEXT NOT NULL,
+                exploded_json TEXT,
+                created_at TEXT NOT NULL
+            )""",
+            "CREATE INDEX ix_sets_owner ON basics_sets(owner_id)",
+            """CREATE TABLE basics_set_units (
+                set_id TEXT NOT NULL REFERENCES basics_sets(id) ON DELETE CASCADE,
+                unit_id TEXT NOT NULL REFERENCES basics_units(unit_id) ON DELETE CASCADE,
+                position INTEGER NOT NULL,
+                role TEXT NOT NULL DEFAULT 'component',
+                PRIMARY KEY (set_id, unit_id)
+            )""",
+            """CREATE TABLE basics_progress (
+                user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                unit_id TEXT NOT NULL REFERENCES basics_units(unit_id) ON DELETE CASCADE,
+                phases_done INTEGER NOT NULL DEFAULT 0,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY (user_id, unit_id)
+            )""",
+            """CREATE TABLE mastery_attempts (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                unit_id TEXT NOT NULL REFERENCES basics_units(unit_id) ON DELETE CASCADE,
+                answer TEXT NOT NULL,
+                score REAL NOT NULL,
+                mastered INTEGER NOT NULL,
+                grade_json TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )""",
+            "CREATE INDEX ix_mastery_user ON mastery_attempts(user_id, unit_id)",
+            # ---------------- engine state that must survive restarts ----------------
+            """CREATE TABLE engine_notes (
+                note_id TEXT PRIMARY KEY,
+                organization_id TEXT REFERENCES organizations(id),
+                owner_id TEXT REFERENCES users(id),
+                record_json TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )""",
+            # ---------------- communication ----------------
+            """CREATE TABLE notifications (
+                id TEXT PRIMARY KEY,
+                organization_id TEXT REFERENCES organizations(id),
+                user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                title TEXT NOT NULL,
+                body TEXT NOT NULL DEFAULT '',
+                kind TEXT NOT NULL DEFAULT 'info',
+                is_read INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL
+            )""",
+            "CREATE INDEX ix_notifications_user ON notifications(user_id, is_read)",
+            """CREATE TABLE announcements (
+                id TEXT PRIMARY KEY,
+                organization_id TEXT NOT NULL REFERENCES organizations(id),
+                course_id TEXT REFERENCES courses(id) ON DELETE CASCADE,
+                author_id TEXT NOT NULL REFERENCES users(id),
+                title TEXT NOT NULL,
+                body TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )""",
+            """CREATE TABLE audit_log (
+                id TEXT PRIMARY KEY,
+                organization_id TEXT,
+                user_id TEXT,
+                action TEXT NOT NULL,
+                detail TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL
+            )""",
+        ],
+    ),
+    (
+        "0002_production",
+        [
+            # ---------------- durable background jobs ----------------
+            """CREATE TABLE jobs (
+                id TEXT PRIMARY KEY,
+                kind TEXT NOT NULL,
+                ref_id TEXT NOT NULL,
+                organization_id TEXT,
+                status TEXT NOT NULL DEFAULT 'queued',
+                attempts INTEGER NOT NULL DEFAULT 0,
+                max_attempts INTEGER NOT NULL DEFAULT 5,
+                run_after TEXT NOT NULL,
+                locked_by TEXT,
+                locked_until TEXT,
+                last_error TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                CHECK (status IN ('queued', 'running', 'done', 'failed'))
+            )""",
+            "CREATE INDEX ix_jobs_ready ON jobs(status, run_after)",
+            "CREATE INDEX ix_jobs_ref ON jobs(kind, ref_id)",
+            # ---------------- abuse protection ----------------
+            """CREATE TABLE rate_limits (
+                bucket TEXT NOT NULL,
+                window_start TEXT NOT NULL,
+                hits INTEGER NOT NULL DEFAULT 0,
+                expires_at TEXT NOT NULL,
+                PRIMARY KEY (bucket, window_start)
+            )""",
+            "CREATE INDEX ix_rate_limits_expiry ON rate_limits(expires_at)",
+            """CREATE TABLE ai_usage (
+                scope TEXT NOT NULL,
+                day TEXT NOT NULL,
+                calls INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (scope, day)
+            )""",
+            # ---------------- account recovery and remembered devices ----------------
+            """CREATE TABLE password_resets (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                token_hash TEXT NOT NULL UNIQUE,
+                expires_at TEXT NOT NULL,
+                used INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL
+            )""",
+            "CREATE INDEX ix_password_resets_user ON password_resets(user_id)",
+            """CREATE TABLE trusted_devices (
+                token_hash TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                last_used_at TEXT NOT NULL
+            )""",
+            "CREATE INDEX ix_trusted_devices_user ON trusted_devices(user_id)",
+            "ALTER TABLE sessions ADD COLUMN user_agent TEXT",
+            "ALTER TABLE sessions ADD COLUMN ip TEXT",
+            # ---------------- uploaded files kept in the database (hosts without a disk) ----------------
+            """CREATE TABLE file_blobs (
+                id TEXT PRIMARY KEY,
+                organization_id TEXT,
+                content_type TEXT NOT NULL,
+                size INTEGER NOT NULL,
+                data {blob} NOT NULL,
+                created_at TEXT NOT NULL
+            )""",
+            "ALTER TABLE submission_files ADD COLUMN storage TEXT NOT NULL DEFAULT 'local'",
+            "ALTER TABLE submission_files ADD COLUMN content_type TEXT NOT NULL DEFAULT 'image/jpeg'",
+            "ALTER TABLE submission_files ADD COLUMN created_at TEXT",
+            # ---------------- integrity: one submission per student per test ----------------
+            "CREATE UNIQUE INDEX ux_submissions_one ON submissions(test_id, student_id)",
+            # ---------------- indexes for the queries that run on every screen ----------------
+            "CREATE INDEX ix_sessions_expiry ON sessions(expires_at)",
+            "CREATE INDEX ix_challenges_user ON login_challenges(user_id)",
+            "CREATE INDEX ix_challenges_expiry ON login_challenges(expires_at)",
+            "CREATE INDEX ix_notifications_recent ON notifications(user_id, created_at)",
+            "CREATE INDEX ix_audit_org ON audit_log(organization_id, created_at)",
+            "CREATE INDEX ix_units_org ON basics_units(organization_id, created_at)",
+            "CREATE INDEX ix_set_units_unit ON basics_set_units(unit_id)",
+            "CREATE INDEX ix_mastery_unit ON mastery_attempts(unit_id)",
+            "CREATE INDEX ix_comments_note ON note_comments(note_id, created_at)",
+            "CREATE INDEX ix_announcements_org ON announcements(organization_id, created_at)",
+            "CREATE INDEX ix_tests_course ON tests(course_id)",
+            "CREATE INDEX ix_submissions_status ON submissions(organization_id, status)",
+            "CREATE INDEX ix_notes_course ON notes(course_id, status)",
+            "CREATE INDEX ix_progress_user ON basics_progress(user_id, updated_at)",
+            "CREATE INDEX ix_files_submission ON submission_files(submission_id)",
+        ],
+    ),
+]

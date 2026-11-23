@@ -1,0 +1,43 @@
+# Caddy gets and renews the HTTPS certificate by itself (Let's Encrypt).
+# BASICS_DOMAIN is your address, for example basics.yourschool.edu or, with no
+# domain of your own, <your-server-ip-with-dashes>.sslip.io
+
+{
+	email {$ACME_EMAIL}
+	servers {
+		timeouts {
+			read_header 10s
+			read_body 60s
+			idle 120s
+		}
+	}
+}
+
+{$BASICS_DOMAIN} {
+	encode zstd gzip
+
+	# Uploads are the only large requests (30 photos x 10 MB at most).
+	request_body {
+		max_size 320MB
+	}
+
+	# Never reveal what software runs here.
+	header -Server
+
+	# Developer-only paths are never served in production.
+	@private path /docs* /openapi.json /redoc* /engine* /analysis* /transcription* /script-analysis*
+	respond @private 404
+
+	reverse_proxy web:8000 {
+		health_uri /health
+		health_interval 15s
+		transport http {
+			response_header_timeout 300s
+		}
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}

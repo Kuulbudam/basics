@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Basics – Lecture with Basics Thread</title>
+
+  <!-- Inter font (needs internet; the app falls back to the system font without it) -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+
+  <!-- Shared styles first, then page styles. Order matters: later files can override earlier ones. -->
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/layout.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/dropdown.css">
+  <link rel="stylesheet" href="css/charts.css">
+  <link rel="stylesheet" href="pages/landing/landing.css">
+  <link rel="stylesheet" href="pages/login/login.css">
+  <link rel="stylesheet" href="pages/lecture/lecture.css">
+  <link rel="stylesheet" href="pages/basics/basics.css">
+</head>
+<body>
+  <!-- Top bar -->
+  <header><span class="logo">Basics by Diurnal</span><span style='display:flex;gap:8px;align-items:center'><button class='btn' data-mode aria-label='Switch light or dark mode'>◐</button><button class='btn' data-acc aria-label='Switch theme colour'><span style='display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--crt)'></span></button><span class="pill" id="role"></span> <button class="btn" data-out>Sign out</button></span></header>
+
+  <!-- Full-screen overlays. Their markup is created by pages/landing and pages/login -->
+  <div id="land"></div>
+  <div id="login"></div>
+
+  <!-- Back / forward buttons (icons are added by js/main.js) -->
+  <button class="fab fabl" data-hb aria-label="Go back" disabled></button>
+  <button class="fab fabr" data-hf aria-label="Go forward" disabled></button>
+
+  <!-- App shell: sidebar + one <main> per page. Only the active page has class "on". -->
+  <div class="app" id="app">
+    <aside class="side" id="side"></aside>
+    <main class="view" id="v-lecture"></main>
+    <main class="view" id="v-dash"></main>
+    <main class="view" id="v-basics"></main>
+    <main class="view" id="v-inst"></main>
+    <main class="view" id="v-admin"></main>
+    <main class="view" id="v-courses"></main>
+    <main class="view" id="v-alerts"></main>
+    <main class="view" id="v-profile"></main>
+    <main class="view" id="v-assign"></main>
+    <main class="view" id="v-quiz"></main>
+    <main class="view" id="v-tcreate"></main>
+    <main class="view" id="v-subm"></main>
+    <main class="view" id="v-users"></main>
+    <main class="view" id="v-theory"></main>
+    <main class="view" id="v-tlist"></main>
+    <main class="view" id="v-sublist"></main>
+    <main class="view" id="v-sched"></main>
+    <main class="view" id="v-notes"></main>
+    <main class="view" id="v-content"></main>
+    <main class="view" id="v-ann"></main>
+    <main class="view" id="v-prog"></main>
+    <main class="view" id="v-rep"></main>
+    <main class="view" id="v-acourse"></main>
+    <main class="view" id="v-ana"></main>
+    <main class="view" id="v-sys"></main>
+    <main class="view" id="v-lectures"></main>
+    <main class="view" id="v-icc"></main>
+    <main class="view" id="v-acform"></main>
+    <main class="view" id="v-pdet"></main>
+    <main class="view" id="v-upl"></main>
+  </div>
+
+  <!-- Scripts are plain files loaded in order (no build step, no modules):
+       1) core  2) data  3) core features  4) one file per page  5) main.js starts the app -->
+  <script src="js/config.js"></script>
+  <script src="js/core/state.js"></script>
+  <script src="js/core/utils.js"></script>
+  <script src="js/core/icons.js"></script>
+  <script src="js/core/ui-helpers.js"></script>
+  <script src="js/core/api.js"></script>
+  <script src="js/core/charts.js"></script>
+  <script src="js/data/concepts.js"></script>
+  <script src="js/data/courses.js"></script>
+  <script src="js/data/users.js"></script>
+  <script src="js/data/assessments.js"></script>
+  <script src="js/data/notifications.js"></script>
+  <script src="js/core/hydrate.js"></script>
+  <script src="js/core/session.js"></script>
+  <script src="js/core/router.js"></script>
+  <script src="js/core/theme.js"></script>
+  <script src="js/core/common-actions.js"></script>
+  <script src="js/core/filters.js"></script>
+  <script src="js/core/dropdown.js"></script>
+  <script src="pages/admin-dashboard/admin-dashboard.js"></script>
+  <script src="pages/alerts/alerts.js"></script>
+  <script src="pages/analysis/analysis.js"></script>
+  <script src="pages/announcements/announcements.js"></script>
+  <script src="pages/assignments/assignments.js"></script>
+  <script src="pages/basics/basics.js"></script>
+  <script src="pages/class-calendar/class-calendar.js"></script>
+  <script src="pages/course-form/course-form.js"></script>
+  <script src="pages/course-management/course-management.js"></script>
+  <script src="pages/courses/courses.js"></script>
+  <script src="pages/instructor-dashboard/instructor-dashboard.js"></script>
+  <script src="pages/landing/landing.js"></script>
+  <script src="pages/lecture/lecture.js"></script>
+  <script src="pages/lectures/lectures.js"></script>
+  <script src="pages/lesson-content/lesson-content.js"></script>
+  <script src="pages/login/login.js"></script>
+  <script src="pages/notes/notes.js"></script>
+  <script src="pages/profile/profile.js"></script>
+  <script src="pages/quiz/quiz.js"></script>
+  <script src="pages/reports/reports.js"></script>
+  <script src="pages/schedule/schedule.js"></script>
+  <script src="pages/student-dashboard/student-dashboard.js"></script>
+  <script src="pages/student-detail/student-detail.js"></script>
+  <script src="pages/student-progress/student-progress.js"></script>
+  <script src="pages/submissions/submissions.js"></script>
+  <script src="pages/system-settings/system-settings.js"></script>
+  <script src="pages/test-builder/test-builder.js"></script>
+  <script src="pages/test-list/test-list.js"></script>
+  <script src="pages/theory-test/theory-test.js"></script>
+  <script src="pages/upload-scripts/upload-scripts.js"></script>
+  <script src="pages/users/users.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

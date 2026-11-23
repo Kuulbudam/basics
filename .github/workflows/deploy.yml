@@ -1,0 +1,48 @@
+name: Deploy
+
+# Runs after CI passes on main. It does nothing until you add these repository
+# secrets (Settings > Secrets and variables > Actions):
+#   DEPLOY_HOST     the server's IP address
+#   DEPLOY_USER     usually ubuntu
+#   DEPLOY_SSH_KEY  a private key whose public half is in the server's ~/.ssh/authorized_keys
+#   DEPLOY_PATH     where the repository is cloned on the server, e.g. /home/ubuntu/basics
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    steps:
+      - name: Check the deploy secrets exist
+        id: check
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          if [ -z "$HOST" ]; then echo "No DEPLOY_HOST secret: skipping deploy."; echo "ready=no" >> "$GITHUB_OUTPUT"; else echo "ready=yes" >> "$GITHUB_OUTPUT"; fi
+      - name: Update the server
+        if: steps.check.outputs.ready == 'yes'
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          USER: ${{ secrets.DEPLOY_USER }}
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DIR: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
+          ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          ssh -i ~/.ssh/id_deploy -o BatchMode=yes "$USER@$HOST" "cd '$DIR/deploy' && sudo bash update.sh"

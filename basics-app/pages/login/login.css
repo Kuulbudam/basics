@@ -1,0 +1,58 @@
+/* Login screens (account type, sign in, verification code). */
+
+
+#login {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: var(--bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.lg {
+  width: 360px;
+  max-width: 100%;
+  display: grid;
+  gap: 12px;
+}
+
+.lg h2 {
+  margin: 0;
+}
+
+.lg label {
+  font-size: 13px;
+  display: grid;
+  gap: 4px;
+}
+
+.lg input,
+.lg select {
+  border: 1px solid var(--ln);
+  background: var(--bg);
+  color: var(--tx);
+  border-radius: 10px;
+  padding: 10px;
+  font: inherit;
+}
+
+.lg2 {
+  width: 600px;
+  max-width: 100%;
+  display: grid;
+  gap: 14px;
+}
+
+.err {
+  margin: 0;
+  min-height: 1.2em;
+  font-size: 13px;
+  color: #b3261e;
+}
+
+[data-theme="dark"] .err {
+  color: #f2b8b5;
+}

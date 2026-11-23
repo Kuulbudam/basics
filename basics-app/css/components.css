@@ -1,0 +1,415 @@
+/* Reusable components: buttons, cards, badges, tables, lists, forms, chips, progress bars, toast. */
+
+
+.logo {
+  font-weight: 600;
+  font-size: 18px;
+  color: var(--cr);
+}
+
+.crumb {
+  font-size: 13px;
+  color: var(--mu);
+}
+
+.crumb b {
+  color: var(--cr);
+  font-weight: 500;
+}
+
+.cta {
+  background: var(--crt);
+  color: #fff;
+  border: 0;
+  border-radius: 10px;
+  padding: 12px 18px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chips button {
+  border: 1px solid var(--tint2);
+  background: var(--tint);
+  color: var(--cr);
+  padding: 6px 12px;
+  border-radius: 99px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.chips button:hover {
+  background: var(--tint2);
+}
+
+.ans {
+  width: 100%;
+  min-height: 80px;
+  margin-top: 10px;
+  border: 1px solid var(--ln);
+  background: var(--bg);
+  color: var(--tx);
+  border-radius: 10px;
+  padding: 10px;
+  font: inherit;
+  font-size: 14px;
+  resize: vertical;
+}
+
+.note2 {
+  font-size: 12px;
+  color: var(--mu);
+  margin-top: 8px;
+}
+
+.card {
+  background: var(--sf);
+  border: 1px solid var(--ln);
+  border-radius: 14px;
+  padding: 16px;
+}
+
+.card p {
+  margin: 6px 0;
+}
+
+.hero {
+  background: var(--crt);
+  color: #fff;
+  border-color: var(--crt);
+}
+
+.hero .btn {
+  color: var(--cr);
+}
+
+.big {
+  font-size: 26px;
+  font-weight: 600;
+  color: var(--cr);
+}
+
+.sub {
+  color: var(--mu);
+  font-size: 13.5px;
+}
+
+.b {
+  font-size: 11.5px;
+  padding: 2px 9px;
+  border-radius: 99px;
+  background: var(--tint);
+  color: var(--cr);
+  white-space: nowrap;
+}
+
+.b.ok {
+  background: rgba(40,160,80,.16);
+  color: #2a9a52;
+}
+
+.tb {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.tb th {
+  text-align: left;
+  color: var(--mu);
+  font-weight: 500;
+  padding: 8px;
+}
+
+.tb td {
+  padding: 10px 8px;
+  border-top: 1px solid var(--ln);
+}
+
+.mb {
+  height: 6px;
+  background: var(--ln);
+  border-radius: 9px;
+  margin-top: 4px;
+}
+
+.mb i {
+  display: block;
+  height: 100%;
+  background: var(--crt);
+  border-radius: 9px;
+}
+
+.btn {
+  border: 1px solid var(--ln);
+  background: var(--sf);
+  border-radius: 10px;
+  padding: 8px 14px;
+  cursor: pointer;
+  font-size: 13.5px;
+}
+
+.btn.p {
+  background: var(--crt);
+  color: #fff;
+  border-color: var(--crt);
+}
+
+.step {
+  padding: 9px 12px;
+  border: 1px solid var(--ln);
+  border-radius: 10px;
+  margin-top: 8px;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+}
+
+.step.bad {
+  border-color: var(--crt);
+  background: var(--tint);
+}
+
+.li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 0;
+  border-top: 1px solid var(--ln);
+}
+
+.li:first-of-type {
+  border-top: 0;
+}
+
+.hero .sub {
+  color: #f0d6da;
+}
+
+.hero .big {
+  color: #fff;
+}
+
+.alert {
+  background: var(--tint);
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: center;
+  margin-top: 10px;
+  font-size: 14px;
+}
+
+.score {
+  width: 64px;
+  text-align: center;
+  border: 1px solid var(--ln);
+  border-radius: 8px;
+  padding: 6px;
+  background: var(--bg);
+  color: var(--tx);
+  font: inherit;
+}
+
+.acc {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(250px,1fr));
+  gap: 12px;
+}
+
+.ac {
+  all: unset;
+  box-sizing: border-box;
+  cursor: pointer;
+  background: var(--sf);
+  border: 1px solid var(--ln);
+  border-radius: 14px;
+  padding: 18px;
+  display: grid;
+  gap: 4px;
+}
+
+.ac:hover {
+  border-color: var(--crt);
+}
+
+.ac:focus-visible {
+  outline: 2px solid var(--crt);
+}
+
+.ac b {
+  color: var(--cr);
+  font-size: 16px;
+}
+
+.ac span {
+  color: var(--mu);
+  font-size: 13.5px;
+}
+
+.acc2 {
+  all: unset;
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  box-sizing: border-box;
+  cursor: pointer;
+  margin-bottom: 8px;
+}
+
+.acc2:focus-visible {
+  outline: 2px solid var(--crt);
+}
+
+.fl {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  margin-bottom: 12px;
+  flex: 1 1 140px;
+}
+
+.fl input,
+.fl select {
+  border: 1px solid var(--ln);
+  background: var(--bg);
+  color: var(--tx);
+  border-radius: 10px;
+  padding: 10px;
+  font: inherit;
+}
+
+.fl .ans {
+  margin-top: 0;
+}
+
+.ac.s {
+  border-color: var(--crt);
+  background: var(--tint);
+}
+
+.ct {
+  text-align: center;
+}
+
+.ci {
+  border: 1px solid var(--ln);
+  background: var(--bg);
+  color: var(--tx);
+  border-radius: 8px;
+  padding: 8px;
+  font: inherit;
+  flex: 1;
+}
+
+.btn,
+.cta,
+.nb,
+.nb2 {
+  transition: transform .08s,background .15s;
+}
+
+.btn:active,
+.cta:active {
+  transform: scale(.97);
+}
+
+.sqb {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: var(--crt);
+  display: inline-block;
+  flex: none;
+}
+
+.chips button.on2 {
+  background: var(--crt);
+  color: #fff;
+  border-color: var(--crt);
+}
+
+#toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(24px + env(safe-area-inset-bottom,0px));
+  transform: translate(-50%,20px);
+  background: var(--tx);
+  color: var(--bg);
+  padding: 10px 16px;
+  border-radius: 99px;
+  font-size: 14px;
+  opacity: 0;
+  pointer-events: none;
+  transition: .2s;
+  z-index: 60;
+}
+
+#toast.show {
+  opacity: 1;
+  transform: translate(-50%,0);
+}
+
+.two>.card.hero {
+  align-self: start;
+}
+
+.hero .sub {
+  color: rgba(255,255,255,.82);
+}
+
+#pal {
+  position: fixed;
+  top: calc(62px + env(safe-area-inset-top,0px));
+  right: 16px;
+  z-index: 40;
+  background: var(--sf);
+  border: 1px solid var(--ln);
+  border-radius: 16px;
+  padding: 12px;
+  display: grid;
+  grid-template-columns: repeat(4,32px);
+  gap: 10px;
+  box-shadow: 0 10px 30px rgba(0,0,0,.2);
+}
+
+#pal[hidden] {
+  display: none;
+}
+
+.sw {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 2px solid var(--ln);
+  padding: 0;
+  cursor: pointer;
+}
+
+.sw.on {
+  outline: 2px solid var(--tx);
+  outline-offset: 2px;
+}
+
+.mb {
+  overflow: hidden;
+}
+
+.mb i {
+  max-width: 100%;
+}
+
+.card {
+  overflow-wrap: break-word;
+  min-width: 0;
+}

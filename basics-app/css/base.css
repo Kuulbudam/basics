@@ -1,0 +1,92 @@
+/* Base styles: colour variables (light + dark), reset, typography. */
+
+
+:root {
+  --bg: #f7f8fc;
+  --sf: #fff;
+  --tx: #1f2230;
+  --mu: #6a6f80;
+  --ln: #e6e8f0;
+  --cr: #7a1020;
+  --crt: #8a1426;
+  --tint: #f6e6e8;
+  --tint2: #ecc9ce;
+  --side: #eef0f6;
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top,0px);
+  padding-bottom: env(safe-area-inset-bottom,0px);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #14151b;
+    --sf: #1d1f27;
+    --tx: #ecedf2;
+    --mu: #9aa0b2;
+    --ln: #2c2f3a;
+    --cr: #e58a98;
+    --tint: #35191f;
+    --tint2: #5a2530;
+    --side: #191b22;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #14151b;
+  --sf: #1d1f27;
+  --tx: #ecedf2;
+  --mu: #9aa0b2;
+  --ln: #2c2f3a;
+  --cr: #e58a98;
+  --tint: #35191f;
+  --tint2: #5a2530;
+  --side: #191b22;
+}
+
+html {
+  scroll-padding-top: env(safe-area-inset-top,0px);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--tx);
+  font: 400 15px/1.6 Inter,system-ui,sans-serif;
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: env(safe-area-inset-top,0px);
+  background: var(--sf);
+  z-index: 30;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--crt);
+  outline-offset: 2px;
+}
+
+h1 {
+  font-size: 28px;
+  line-height: 1.25;
+  margin: 10px 0 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none!important;
+  }
+}
