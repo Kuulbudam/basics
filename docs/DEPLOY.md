@@ -164,7 +164,8 @@ instructions Claude gave in chat, or in short:
    connection string with **connection pooling off**.
 2. Brevo: SMTP & API, API Keys tab, generate an API key.
 3. render.com: sign in with GitHub, New, Blueprint, choose this repository, fill in
-   the six secrets it asks for.
-4. Create the first school from Render's Shell tab:
+   the five secrets it asks for.
+4. Create the first school from your own computer (Render's free plan has no shell),
+   with DATABASE_URL set to the Neon string:
    `python -m app.cli create-school --name "..." --admin-name "..." --admin-email ...`
 5. uptimerobot.com: monitor `https://<your-service>.onrender.com/health` every 5 minutes.

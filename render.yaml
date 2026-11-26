@@ -17,8 +17,6 @@ services:
         sync: false
       - key: BASICS_PUBLIC_URL
         sync: false
-      - key: BASICS_TRUSTED_HOSTS
-        sync: false
       - key: BASICS_BREVO_API_KEY
         sync: false
       - key: BASICS_SMTP_FROM
