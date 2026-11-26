@@ -8,18 +8,48 @@ import logging
 import smtplib
 import ssl
 from email.message import EmailMessage
-from email.utils import make_msgid
+from email.utils import make_msgid, parseaddr
 
 from app.core.config import AppSettings
 
 logger = logging.getLogger("basics.mail")
+
+BREVO_URL = "https://api.brevo.com/v3/smtp/email"
 
 
 class MailError(RuntimeError):
     pass
 
 
+def _sender(settings: AppSettings) -> dict:
+    name, address = parseaddr(settings.smtp_from)
+    return {"name": name or "Basics", "email": address}
+
+
+def _send_brevo_api(settings: AppSettings, to: str, subject: str, body: str) -> None:
+    """Brevo's HTTPS API. Use it where the host blocks email ports (Render's free tier)."""
+    import httpx
+
+    try:
+        response = httpx.post(
+            BREVO_URL,
+            headers={"api-key": settings.brevo_api_key, "accept": "application/json"},
+            json={"sender": _sender(settings), "to": [{"email": to}], "subject": subject, "textContent": body},
+            timeout=15,
+        )
+    except Exception as exc:
+        logger.error("email to %s failed: %s", to, type(exc).__name__)
+        raise MailError("Could not send email.") from exc
+    if response.status_code >= 400:
+        logger.error("email to %s refused by Brevo: HTTP %s %s", to, response.status_code, response.text[:200])
+        raise MailError("Could not send email.")
+
+
 def send_email(settings: AppSettings, to: str, subject: str, body: str, *, secret: str | None = None) -> None:
+    if settings.brevo_api_key:
+        _send_brevo_api(settings, to, subject, body)
+        return
+
     if not settings.smtp_host:
         if settings.production:
             raise MailError("Email is not configured (BASICS_SMTP_HOST).")

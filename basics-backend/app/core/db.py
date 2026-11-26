@@ -212,6 +212,7 @@ class Database:
                 reconnect_timeout=30,
                 open=True,
                 name="basics",
+                kwargs={"prepare_threshold": None},
             )
             return self._pool
 

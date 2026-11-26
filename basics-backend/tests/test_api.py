@@ -277,3 +277,39 @@ def get_db():
     from app.core.db import get_db as real
 
     return real()
+
+
+def test_email_goes_through_brevo_api_when_its_key_is_set(monkeypatch):
+    import httpx
+
+    from app.core import mailer
+    from app.core.config import AppSettings
+
+    sent = {}
+
+    class Reply:
+        status_code = 201
+        text = "{}"
+
+    def fake_post(url, headers, json, timeout):
+        sent.update(url=url, headers=headers, json=json)
+        return Reply()
+
+    monkeypatch.setattr(httpx, "post", fake_post)
+    settings = AppSettings(brevo_api_key="xkeysib-test", smtp_from="Basics <codes@example.com>")
+    mailer.send_email(settings, "ann@alpha.edu", "Your code", "Your code is 12345", secret="12345")
+
+    assert sent["url"] == mailer.BREVO_URL and sent["headers"]["api-key"] == "xkeysib-test"
+    assert sent["json"]["sender"] == {"name": "Basics", "email": "codes@example.com"}
+    assert sent["json"]["to"] == [{"email": "ann@alpha.edu"}]
+
+    class Refused(Reply):
+        status_code = 401
+
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: Refused())
+    with pytest.raises(mailer.MailError):
+        mailer.send_email(settings, "ann@alpha.edu", "Your code", "x")
+
+    ok = AppSettings(env="production", database_url="postgresql://u:p@db/b", cookie_secure=True,
+                     public_url="https://basics.onrender.com", brevo_api_key="k")
+    assert ok.production_problems() == []

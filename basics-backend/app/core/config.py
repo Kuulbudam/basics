@@ -71,6 +71,7 @@ class AppSettings:
     smtp_from: str = "Basics <no-reply@basics.local>"
     smtp_starttls: bool = True
     smtp_ssl: bool = False
+    brevo_api_key: str = ""               # send through Brevo's HTTPS API instead of SMTP
 
     # Files: local (a folder on a disk that survives restarts) or database.
     storage: str = "local"
@@ -123,8 +124,9 @@ class AppSettings:
             problems.append("BASICS_PUBLIC_URL must be your https:// address.")
         if "*" in self.cors_origins:
             problems.append("BASICS_CORS_ORIGINS cannot be * in production.")
-        if not self.smtp_host:
-            problems.append("Set BASICS_SMTP_HOST (and user/password): sign-in codes and password resets are emailed.")
+        if not self.smtp_host and not self.brevo_api_key:
+            problems.append("Set BASICS_BREVO_API_KEY (or BASICS_SMTP_HOST, user and password): "
+                            "sign-in codes and password resets are emailed.")
         if self.cookie_samesite == "none" and not self.cors_origins:
             problems.append("BASICS_COOKIE_SAMESITE=none needs BASICS_CORS_ORIGINS set to the front end's address.")
         return problems
@@ -166,6 +168,7 @@ class AppSettings:
             smtp_from=os.getenv("BASICS_SMTP_FROM", "Basics <no-reply@basics.local>"),
             smtp_starttls=_bool("BASICS_SMTP_STARTTLS", True),
             smtp_ssl=_bool("BASICS_SMTP_SSL", False),
+            brevo_api_key=os.getenv("BASICS_BREVO_API_KEY", ""),
             storage=os.getenv("BASICS_STORAGE", "local").strip().lower(),
             upload_dir=os.getenv("BASICS_UPLOAD_DIR", "./uploads"),
             max_upload_mb=max(1, _int("BASICS_MAX_UPLOAD_MB", 10)),

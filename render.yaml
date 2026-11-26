@@ -1,0 +1,78 @@
+# Render Blueprint: Dashboard > New > Blueprint > pick this repository.
+# Free plan, no card. Database: Neon (free), set DATABASE_URL yourself.
+# Secrets marked sync: false are asked for when you create the Blueprint.
+services:
+  - type: web
+    name: basics
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      # ---- secrets (Render asks for these)
+      - key: DATABASE_URL
+        sync: false
+      - key: BASICS_PUBLIC_URL
+        sync: false
+      - key: BASICS_TRUSTED_HOSTS
+        sync: false
+      - key: BASICS_BREVO_API_KEY
+        sync: false
+      - key: BASICS_SMTP_FROM
+        sync: false
+      - key: BASICS_AI_API_KEY
+        sync: false
+      # ---- fixed settings for Render's free plan
+      - key: BASICS_ENV
+        value: production
+      - key: BASICS_DEV_MODE
+        value: "0"
+      - key: BASICS_STORAGE
+        value: database          # Render's disk is wiped on every restart
+      - key: BASICS_UPLOAD_RETENTION_DAYS
+        value: "120"             # keeps the free 1 GB database from filling with photos
+      - key: BASICS_WEB_WORKERS
+        value: "1"               # 512 MB of memory: one process
+      - key: BASICS_RUN_WORKER
+        value: "1"               # background jobs run inside the web process
+      - key: BASICS_WORKER_THREADS
+        value: "2"
+      - key: BASICS_JOB_POLL_SECONDS
+        value: "3600"            # new work wakes the worker at once; a long idle check lets Neon sleep
+      - key: BASICS_HOUSEKEEPING_SECONDS
+        value: "21600"
+      - key: BASICS_DB_POOL_MIN
+        value: "1"
+      - key: BASICS_DB_POOL_MAX
+        value: "5"
+      - key: BASICS_HASH_CONCURRENCY
+        value: "2"
+      - key: BASICS_THREADS
+        value: "24"
+      - key: FORWARDED_ALLOW_IPS
+        value: "*"               # only Render's proxy can reach the app
+      - key: BASICS_PROVIDER
+        value: openai_compat
+      - key: BASICS_AI_BASE_URL
+        value: https://api.groq.com/openai/v1
+      - key: BASICS_AI_MODEL
+        value: openai/gpt-oss-120b
+      - key: BASICS_AI_FALLBACK_MODELS
+        value: llama-3.3-70b-versatile,openai/gpt-oss-20b
+      - key: BASICS_VISION_MODEL
+        value: qwen/qwen3.8-27b
+      - key: BASICS_STRATEGY
+        value: single
+      - key: BASICS_WORKERS
+        value: "2"
+      - key: BASICS_AI_TIMEOUT
+        value: "120"
+      - key: BASICS_AI_MAX_CONCURRENCY
+        value: "3"
+      - key: BASICS_AI_DAILY_LIMIT_SCHOOL
+        value: "3000"
+      - key: BASICS_AI_DAILY_LIMIT_ROGUE
+        value: "100"

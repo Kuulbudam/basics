@@ -25,6 +25,10 @@ from app.core.db import Database, in_seconds, iso, new_id
 logger = logging.getLogger("basics.jobs")
 
 LEASE_SECONDS = int(os.getenv("BASICS_JOB_LEASE_SECONDS", "1800"))
+# How often an idle worker checks the queue. New work in the same process wakes it at
+# once, so a long value is fine with one process; it lets a free database sleep.
+POLL_SECONDS = float(os.getenv("BASICS_JOB_POLL_SECONDS", "2"))
+HOUSEKEEPING_SECONDS = float(os.getenv("BASICS_HOUSEKEEPING_SECONDS", "60"))
 BACKOFF = [20, 60, 180, 600, 1800, 3600]
 
 
@@ -216,10 +220,10 @@ def pending_for(db: Database, kind: str, ref_id: str) -> bool:
 class Worker:
     """Polls the jobs table with a few threads. Also runs housekeeping."""
 
-    def __init__(self, db: Database, threads: int = 2, poll_seconds: float = 2.0):
+    def __init__(self, db: Database, threads: int = 2, poll_seconds: float | None = None):
         self.db = db
         self.threads = threads
-        self.poll = poll_seconds
+        self.poll = poll_seconds or POLL_SECONDS
         self.stop = threading.Event()
         self.ident = f"{socket.gethostname()}:{os.getpid()}"
         self._threads: list[threading.Thread] = []
@@ -249,14 +253,28 @@ class Worker:
                     continue
             except Exception:
                 logger.exception("worker loop error (database unavailable?)")
-                idle = min(idle * 2, 30)
-            _wake.wait(timeout=idle)
-            _wake.clear()
+                idle = min(idle * 2, max(30, self.poll))
+            if _wake.wait(timeout=self._until_next(idle)):
+                _wake.clear()
+
+    def _until_next(self, idle: float) -> float:
+        """Sleep until the next delayed job is due, but never longer than `idle`."""
+        try:
+            due = self.db.scalar("SELECT MIN(run_after) FROM jobs WHERE status = 'queued'")
+        except Exception:
+            return idle
+        if not due:
+            return idle
+        from datetime import datetime, timezone
+
+        wait = (datetime.strptime(due, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+                - datetime.now(timezone.utc)).total_seconds()
+        return max(1.0, min(idle, wait + 1))
 
     def _housekeeping(self) -> None:
         from app.services import maintenance
 
-        while not self.stop.wait(timeout=60):
+        while not self.stop.wait(timeout=HOUSEKEEPING_SECONDS):
             try:
                 maintenance.run(self.db)
             except Exception:

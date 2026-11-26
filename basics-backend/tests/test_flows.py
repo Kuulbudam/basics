@@ -429,3 +429,17 @@ def test_bootstrap_gives_each_role_what_its_screens_need():
 
     rb = bootstrap.bootstrap(db, rogue)
     assert "school" not in rb and rb["notes"][0]["title"] == "Biology" and rb["flows"][0]["kind"] == "note"
+
+
+def test_an_idle_worker_wakes_when_a_delayed_retry_is_due():
+    from app.core.db import in_seconds
+    from app.services import jobs
+
+    db = fresh()
+    worker = jobs.Worker(db, threads=1, poll_seconds=3600)
+    assert worker._until_next(3600) == 3600                      # nothing waiting: long sleep
+    db.execute(
+        "INSERT INTO jobs (id, kind, ref_id, status, attempts, max_attempts, run_after, created_at, updated_at) "
+        "VALUES ('j1', 'submission', 'x', 'queued', 1, 5, ?, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+        (in_seconds(20),))
+    assert 1 <= worker._until_next(3600) <= 22                   # wakes for the retry

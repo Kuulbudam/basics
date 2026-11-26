@@ -32,8 +32,9 @@ USER basics
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-  CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4).status == 200 else 1)"
+  CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:' + __import__('os').environ.get('PORT', '8000') + '/health', timeout=4).status == 200 else 1)"
 
+# PORT is set by hosts such as Render; 8000 otherwise.
 # Workers: BASICS_WEB_WORKERS processes (default 2). Proxy headers are trusted only
 # from FORWARDED_ALLOW_IPS (set to the reverse proxy's address in docker-compose).
-CMD ["sh", "-c", "python -m app.cli migrate && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers ${BASICS_WEB_WORKERS:-2} --proxy-headers --forwarded-allow-ips ${FORWARDED_ALLOW_IPS:-127.0.0.1} --timeout-keep-alive 15 --limit-concurrency ${BASICS_MAX_CONNECTIONS:-400} --no-server-header"]
+CMD ["sh", "-c", "python -m app.cli migrate && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers ${BASICS_WEB_WORKERS:-2} --proxy-headers --forwarded-allow-ips ${FORWARDED_ALLOW_IPS:-127.0.0.1} --timeout-keep-alive 15 --limit-concurrency ${BASICS_MAX_CONNECTIONS:-400} --no-server-header"]

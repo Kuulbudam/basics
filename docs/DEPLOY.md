@@ -149,21 +149,22 @@ Point an A record for, say, `basics.yourschool.edu` at the server IP. In `.env` 
 `BASICS_DOMAIN`, `BASICS_PUBLIC_URL` (with `https://`) and `BASICS_TRUSTED_HOSTS` to
 it, then `sudo docker compose up -d`. Caddy gets the new certificate itself.
 
-## The quick alternative: Render (no card, but sleeps)
+## No card: Render + Neon
 
-For a demo only. Create a free PostgreSQL database at neon.tech (Render's own free
-database is deleted after 30 days). On render.com: New, Web Service, connect this
-repository, runtime Docker. Environment variables:
+Render's free web service and Neon's free PostgreSQL need no card. The limits:
+the app sleeps after 15 minutes without visitors (an uptime ping every 5 minutes
+keeps it awake), it has a small CPU (sign-ins take about a second), and the
+database holds 1 GB (uploaded photos are kept 120 days). Render's free plan
+blocks email ports, so email goes through Brevo's HTTPS API instead of SMTP.
 
-```
-DATABASE_URL=<Neon connection string>
-BASICS_ENV=production
-BASICS_PUBLIC_URL=https://<your-service>.onrender.com
-BASICS_TRUSTED_HOSTS=<your-service>.onrender.com
-BASICS_STORAGE=database          # Render's disk is wiped on every restart
-BASICS_WEB_WORKERS=1
-BASICS_WORKER_THREADS=1
-FORWARDED_ALLOW_IPS=*
-BASICS_DB_POOL_MAX=5
-+ the SMTP and AI lines from deploy/.env.example
-```
+`render.yaml` in this repository sets everything up. Step by step: see the
+instructions Claude gave in chat, or in short:
+
+1. neon.tech: create project `basics`, region AWS Europe (Frankfurt). Copy the
+   connection string with **connection pooling off**.
+2. Brevo: SMTP & API, API Keys tab, generate an API key.
+3. render.com: sign in with GitHub, New, Blueprint, choose this repository, fill in
+   the six secrets it asks for.
+4. Create the first school from Render's Shell tab:
+   `python -m app.cli create-school --name "..." --admin-name "..." --admin-email ...`
+5. uptimerobot.com: monitor `https://<your-service>.onrender.com/health` every 5 minutes.
