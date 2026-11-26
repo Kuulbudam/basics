@@ -165,7 +165,8 @@ instructions Claude gave in chat, or in short:
 2. Brevo: SMTP & API, API Keys tab, generate an API key.
 3. render.com: sign in with GitHub, New, Blueprint, choose this repository, fill in
    the five secrets it asks for.
-4. Create the first school from your own computer (Render's free plan has no shell),
-   with DATABASE_URL set to the Neon string:
-   `python -m app.cli create-school --name "..." --admin-name "..." --admin-email ...`
+4. Create the first school: in Render, Environment, add `BASICS_FIRST_SCHOOL_NAME`,
+   `BASICS_FIRST_ADMIN_NAME` and `BASICS_FIRST_ADMIN_EMAIL`, then save. On restart the
+   school is created and the admin is emailed a link to set their password. (Missed
+   it? Use "Forgot your password?" on the sign-in screen.)
 5. uptimerobot.com: monitor `https://<your-service>.onrender.com/health` every 5 minutes.

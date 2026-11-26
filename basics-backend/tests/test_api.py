@@ -313,3 +313,27 @@ def test_email_goes_through_brevo_api_when_its_key_is_set(monkeypatch):
     ok = AppSettings(env="production", database_url="postgresql://u:p@db/b", cookie_secure=True,
                      public_url="https://basics.onrender.com", brevo_api_key="k")
     assert ok.production_problems() == []
+
+
+def test_the_first_school_is_created_from_settings_and_the_admin_gets_a_link(monkeypatch):
+    from app.core import mailer
+    from app.services import first_run
+
+    emails = []
+    monkeypatch.setattr(mailer, "send_email", lambda *a, **k: emails.append(a))
+    from app.services import auth as auth_service
+    monkeypatch.setattr(auth_service, "send_email", lambda *a, **k: emails.append(a))
+
+    db = fresh()
+    assert first_run.create_first_school(db) is False                 # nothing set: nothing happens
+
+    monkeypatch.setenv("BASICS_FIRST_SCHOOL_NAME", "Victory University")
+    monkeypatch.setenv("BASICS_FIRST_ADMIN_NAME", "Ada Nwosu")
+    monkeypatch.setenv("BASICS_FIRST_ADMIN_EMAIL", "Ada@Victory.edu")
+    assert first_run.create_first_school(db) is True
+    admin = db.one("SELECT role, must_change_password FROM users WHERE email = 'ada@victory.edu'")
+    assert admin["role"] == "admin" and admin["must_change_password"]
+    assert len(emails) == 1 and "#reset=" in emails[0][3]              # a set-password link, no password
+
+    assert first_run.create_first_school(db) is False                 # runs once only
+    assert db.scalar("SELECT COUNT(*) FROM organizations") == 1

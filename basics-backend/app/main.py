@@ -47,6 +47,12 @@ def create_app(settings=None) -> FastAPI:
 
         db = get_db()                       # opens the database and applies pending migrations
         register_jobs()
+        try:
+            from app.services.first_run import create_first_school
+
+            create_first_school(db)
+        except Exception:
+            logger.exception("could not create the first school")
         requeued = jobs.requeue_expired(db)
         if requeued:
             logger.warning("%d interrupted job(s) were put back in the queue.", requeued)
