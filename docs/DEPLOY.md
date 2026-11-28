@@ -141,6 +141,13 @@ What Basics does to stretch the quota and stay fast:
 - `BASICS_AI_DAILY_LIMIT_SCHOOL` and `_ROGUE` stop one school or one learner from
   using everything.
 
+**Gemini as a backup.** Set `BASICS_BACKUP_AI_API_KEY` (from aistudio.google.com/apikey)
+and Gemini answers only when every Groq model is busy; it also backs up the vision
+model for photographed scripts. A wrong key or retired model is skipped, never fatal.
+On Google's free tier, Google may use and have people review what is sent, and its
+terms bar apps likely used by under-18s. Linking a billing account makes it a paid
+service where that does not apply.
+
 When a school relies on it daily, move to Groq's paid Developer tier (pay per use,
 no monthly fee) or another provider. Only `.env` changes; no code.
 

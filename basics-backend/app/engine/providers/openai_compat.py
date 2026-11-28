@@ -44,12 +44,14 @@ class OpenAICompatProvider:
             return effort if effort in ("low", "medium", "high") else "low"
         if "qwen3" in model:
             return "none" if effort in ("none", "off", "low") else "default"
+        if "gemini" in model:
+            return effort if effort in ("low", "medium", "high") else "low"
         return None
 
     def _endpoint(self) -> str:
         if self.base_url.endswith("/chat/completions"):
             return self.base_url
-        if self.base_url.endswith("/v1"):
+        if self.base_url.endswith(("/v1", "/openai")):      # .../openai is Google Gemini's address
             return f"{self.base_url}/chat/completions"
         return f"{self.base_url}/v1/chat/completions"
 

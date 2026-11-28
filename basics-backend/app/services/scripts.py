@@ -66,10 +66,9 @@ _vision_provider = None
 def _provider():
     global _vision_provider
     engine = get_engine()
-    if not engine.settings.vision_model:
-        return engine.provider
     if _vision_provider is None:
-        _vision_provider = get_provider(engine.settings, model=engine.settings.vision_model)
+        _vision_provider = get_provider(
+            engine.settings, model=engine.settings.vision_model or engine.settings.model, vision=True)
     return _vision_provider
 
 

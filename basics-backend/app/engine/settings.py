@@ -55,6 +55,10 @@ class EngineSettings:
     vision: str = "auto"                    # auto | provider | mlx | off
     reasoning_effort: str = "low"           # low | medium | high | default (gpt-oss / qwen3 models)
     spread: bool = True                     # share calls across the model list (more free quota per minute)
+    # Backup AI, used only when every main model is busy (for example Google Gemini).
+    backup_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai"
+    backup_api_key: str = ""
+    backup_models: tuple[str, ...] = ()
 
     @classmethod
     def from_env(cls) -> "EngineSettings":
@@ -85,4 +89,10 @@ class EngineSettings:
             vision=os.getenv("BASICS_VISION", "auto").strip().lower(),
             reasoning_effort=os.getenv("BASICS_AI_REASONING_EFFORT", "low").strip().lower(),
             spread=_bool("BASICS_AI_SPREAD", True),
+            backup_base_url=os.getenv("BASICS_BACKUP_AI_BASE_URL",
+                                      "https://generativelanguage.googleapis.com/v1beta/openai"),
+            backup_api_key=os.getenv("BASICS_BACKUP_AI_API_KEY", ""),
+            backup_models=tuple(
+                m.strip() for m in os.getenv("BASICS_BACKUP_AI_MODELS", "gemini-3.8-flash").split(",") if m.strip()
+            ),
         )

@@ -34,7 +34,23 @@ def _single(settings: EngineSettings, name: str, model: str):
     return None
 
 
-def get_provider(settings: EngineSettings, model: str | None = None) -> LLMProvider:
+def _backup(settings: EngineSettings, models: tuple[str, ...]) -> list:
+    """Backup providers (tier 1): used only when every main model is busy."""
+    if not settings.backup_api_key:
+        return []
+    out = []
+    for model in models:
+        provider = OpenAICompatProvider(
+            base_url=settings.backup_base_url, model=model, api_key=settings.backup_api_key,
+            timeout=settings.timeout, use_json_schema=False, send_temperature=settings.send_temperature,
+            reasoning_effort=settings.reasoning_effort,
+        )
+        provider.tier = 1
+        out.append(provider)
+    return out
+
+
+def get_provider(settings: EngineSettings, model: str | None = None, *, vision: bool = False) -> LLMProvider:
     name = settings.provider.strip().lower()
 
     if name == "mock":
@@ -42,9 +58,10 @@ def get_provider(settings: EngineSettings, model: str | None = None) -> LLMProvi
 
     primary = _single(settings, name, model or settings.model)
     if primary is not None:
-        chain = [primary] + [
-            _single(settings, name, m) for m in settings.fallback_models if m and m != primary.model
-        ]
+        chain = [primary]
+        if not vision:      # the fallback models are text-only: never send them a photo
+            chain += [_single(settings, name, m) for m in settings.fallback_models if m and m != primary.model]
+        chain += _backup(settings, settings.backup_models)
         return ResilientProvider(chain, retries=settings.provider_retries, spread=settings.spread)
 
     raise ValueError(

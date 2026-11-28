@@ -878,3 +878,54 @@ def test_http_status_decides_whether_an_error_is_temporary():
 
     assert all(is_transient_status(s) for s in (429, 500, 502, 503, 504, 408))
     assert not any(is_transient_status(s) for s in (400, 401, 403, 404, 422))
+
+
+def test_gemini_is_a_backup_used_only_when_the_main_models_are_busy():
+    from app.engine.providers.resilient import ResilientProvider
+
+    class Fake:
+        name = "openai_compat"
+
+        def __init__(self, model, failures=0, transient=True, tier=0):
+            self.model, self.failures, self.transient, self.calls = model, failures, transient, 0
+            if tier:
+                self.tier = tier
+
+        def complete(self, request):
+            self.calls += 1
+            if self.calls <= self.failures:
+                raise ProviderError("HTTP 429", transient=self.transient, retry_after=60)
+            return self.model
+
+    now = [0.0]
+    groq_a, groq_b, gemini = Fake("a"), Fake("b"), Fake("gemini", tier=1)
+    chain = ResilientProvider([gemini, groq_a, groq_b], spread=True, sleep=lambda s: None, clock=lambda: now[0])
+    answers = [chain.complete(_request()) for _ in range(6)]
+    assert "gemini" not in answers and gemini.calls == 0               # never used while Groq is free
+
+    busy_a, busy_b, backup = Fake("a", 99), Fake("b", 99), Fake("gemini", tier=1)
+    chain = ResilientProvider([busy_a, busy_b, backup], sleep=lambda s: None, clock=lambda: now[0])
+    assert chain.complete(_request()) == "gemini"                       # steps in when Groq is busy
+
+    # A broken backup (wrong key) never turns "busy" into "failed for good".
+    broken = Fake("gemini", 99, transient=False, tier=1)
+    chain = ResilientProvider([Fake("a", 99), broken], retries=1, sleep=lambda s: None, clock=lambda: now[0])
+    with pytest.raises(ProviderError) as info:
+        chain.complete(_request())
+    assert info.value.transient and broken.calls == 1
+
+
+def test_provider_chain_includes_gemini_only_with_a_key_and_vision_skips_text_models():
+    base = dict(provider="openai_compat", model="openai/gpt-oss-120b", fallback_models=("llama-3.3-70b-versatile",))
+    plain = get_provider(EngineSettings(**base))
+    assert [p.model for p in plain.providers] == ["openai/gpt-oss-120b", "llama-3.3-70b-versatile"]
+
+    with_backup = get_provider(EngineSettings(**base, backup_api_key="k", backup_models=("gemini-3.8-flash",)))
+    gem = with_backup.providers[-1]
+    assert gem.model == "gemini-3.8-flash" and gem.tier == 1
+    assert gem._endpoint() == "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+    assert gem._reasoning() == "low"
+
+    vision = get_provider(EngineSettings(**base, backup_api_key="k", backup_models=("gemini-3.8-flash",)),
+                          model="qwen/qwen3.8-27b", vision=True)
+    assert [p.model for p in vision.providers] == ["qwen/qwen3.8-27b", "gemini-3.8-flash"]

@@ -9,7 +9,10 @@ BASICS_AI_FALLBACK_MODELS) gives several allowances at once.
     and the call moves straight to the next model, with no waiting.
   * Only when every model is resting does the call wait, and then only until the
     first one is free again.
-  * A permanent error (wrong key, bad request) is raised at once."""
+  * Backup providers (tier 1, for example Gemini) are used only when every main
+    provider is resting.
+  * A permanent error (wrong key, bad request) is raised at once, unless it comes
+    from a backup: then the main providers are waited for instead."""
 
 import itertools
 import logging
@@ -47,8 +50,10 @@ class ResilientProvider:
             start = next(self._turn) % count if self.spread else 0
             now = self._clock()
             ring = [(start + i) % count for i in range(count)]
+            tier = lambda i: getattr(self.providers[i], "tier", 0)
             free = [i for i in ring if self._resting.get(i, 0) <= now]
-            resting = sorted((i for i in ring if i not in free), key=lambda i: self._resting[i])
+            free.sort(key=tier)                 # main models first, backups only after them
+            resting = sorted((i for i in ring if i not in free), key=lambda i: (self._resting[i], tier(i)))
             return free + resting
 
     def _rest(self, index: int, seconds: float) -> None:
@@ -72,6 +77,13 @@ class ResilientProvider:
                 except ProviderError as exc:
                     last = exc
                     if not exc.transient:
+                        if getattr(provider, "tier", 0) > 0:
+                            # A broken backup (wrong key, retired model) must not break
+                            # anything: rest it for a long time and carry on without it.
+                            logger.warning("backup AI %s failed (%s); not using it for 10 minutes",
+                                           getattr(provider, "model", "?"), str(exc)[:120])
+                            self._rest(index, 600)
+                            continue
                         raise
                     rest = min(max(exc.retry_after or DEFAULT_REST, 1.0), 120.0)
                     self._rest(index, rest)
@@ -79,4 +91,6 @@ class ResilientProvider:
                                 getattr(provider, "model", "?"), str(exc)[:80], rest)
             rounds += 1
 
-        raise last or ProviderError("Every AI model is busy. Try again in a minute.", transient=True)
+        if last is None or not last.transient:     # e.g. only a broken backup answered
+            raise ProviderError("Every AI model is busy. Try again in a minute.", transient=True)
+        raise last
