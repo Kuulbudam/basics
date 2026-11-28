@@ -20,6 +20,7 @@ def _single(settings: EngineSettings, name: str, model: str):
             timeout=settings.timeout,
             use_json_schema=settings.use_json_schema,
             send_temperature=settings.send_temperature,
+            reasoning_effort=settings.reasoning_effort,
         )
 
     if name == "anthropic":
@@ -44,7 +45,7 @@ def get_provider(settings: EngineSettings, model: str | None = None) -> LLMProvi
         chain = [primary] + [
             _single(settings, name, m) for m in settings.fallback_models if m and m != primary.model
         ]
-        return ResilientProvider(chain, retries=settings.provider_retries)
+        return ResilientProvider(chain, retries=settings.provider_retries, spread=settings.spread)
 
     raise ValueError(
         f"Unknown BASICS_PROVIDER {settings.provider!r}. "

@@ -22,6 +22,7 @@ class OpenAICompatProvider:
         use_json_schema: bool = False,
         send_temperature: bool = True,
         http_post=None,
+        reasoning_effort: str = "",
     ):
         self.base_url = base_url.rstrip("/")
         self.model = model
@@ -29,7 +30,21 @@ class OpenAICompatProvider:
         self.timeout = timeout
         self.use_json_schema = use_json_schema
         self.send_temperature = send_temperature
+        self.reasoning_effort = reasoning_effort
         self._post = http_post or default_post
+
+    def _reasoning(self) -> str | None:
+        """How hard a reasoning model thinks. Long thinking is slow and eats the
+        per-minute token allowance; Basics does not need it."""
+        effort = (self.reasoning_effort or "").strip().lower()
+        if not effort or effort == "default":
+            return None
+        model = self.model.lower()
+        if "gpt-oss" in model:
+            return effort if effort in ("low", "medium", "high") else "low"
+        if "qwen3" in model:
+            return "none" if effort in ("none", "off", "low") else "default"
+        return None
 
     def _endpoint(self) -> str:
         if self.base_url.endswith("/chat/completions"):
@@ -64,6 +79,10 @@ class OpenAICompatProvider:
 
         if self.send_temperature:
             body["temperature"] = request.temperature
+
+        effort = self._reasoning()
+        if effort:
+            body["reasoning_effort"] = effort
 
         if self.use_json_schema and request.schema:
             body["response_format"] = {

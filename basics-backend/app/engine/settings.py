@@ -53,6 +53,8 @@ class EngineSettings:
     provider_retries: int = 2
     vision_model: str = ""                  # model that reads photographed scripts ("" = main model)
     vision: str = "auto"                    # auto | provider | mlx | off
+    reasoning_effort: str = "low"           # low | medium | high | default (gpt-oss / qwen3 models)
+    spread: bool = True                     # share calls across the model list (more free quota per minute)
 
     @classmethod
     def from_env(cls) -> "EngineSettings":
@@ -81,4 +83,6 @@ class EngineSettings:
             provider_retries=_int("BASICS_AI_RETRIES", 2),
             vision_model=os.getenv("BASICS_VISION_MODEL", ""),
             vision=os.getenv("BASICS_VISION", "auto").strip().lower(),
+            reasoning_effort=os.getenv("BASICS_AI_REASONING_EFFORT", "low").strip().lower(),
+            spread=_bool("BASICS_AI_SPREAD", True),
         )

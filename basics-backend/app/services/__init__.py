@@ -6,4 +6,5 @@ def register_jobs() -> None:
     from app.services import jobs, notes, pipeline
 
     jobs.register("note_basics", notes.run_note_job, notes.fail_note_job)
+    jobs.register("note_warm", notes.run_warm_job, notes.fail_warm_job)
     jobs.register("submission", pipeline.run_submission_job, pipeline.fail_submission_job)

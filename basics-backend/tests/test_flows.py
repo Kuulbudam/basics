@@ -443,3 +443,48 @@ def test_an_idle_worker_wakes_when_a_delayed_retry_is_due():
         "VALUES ('j1', 'submission', 'x', 'queued', 1, 5, ?, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
         (in_seconds(20),))
     assert 1 <= worker._until_next(3600) <= 22                   # wakes for the retry
+
+
+def test_a_lesson_is_ready_after_the_first_concepts_and_the_rest_follow():
+    from app.engine.engine import EngineError
+    from app.services import jobs
+
+    db = fresh()
+    w = make_school(db, "Alpha School", "alpha")
+    teacher = w["teacher"]
+
+    real_prebuild, real_build = notes.PREBUILD, notes.get_engine().build_unit
+    notes.PREBUILD = 2
+    calls = {"n": 0}
+
+    def busy_after_two(request):
+        calls["n"] += 1
+        if calls["n"] > 1:
+            raise EngineError("AI server returned HTTP 429", kind="provider", transient=True)
+        return real_build(request)
+
+    try:
+        note = notes.create_note(db, teacher, title="Velocity", body=NOTE_TEXT.replace("skull", "bones"),
+                                 course_id=w["course"]["id"], subject="Anatomy", status="published", generate=False)
+        jobs.set_inline(False)
+        notes.generate_basics(db, teacher, note["id"])
+        assert jobs.run_one(db, "t")                                   # map + first two concepts
+        ready = notes.get_note(db, teacher, note["id"])
+        assert ready["basics_status"] == "ready"
+        assert sum(1 for c in ready["concepts"] if c["unit_id"]) == 2   # usable now
+
+        notes.get_engine().build_unit = busy_after_two                 # the AI is rate-limited
+        assert jobs.run_one(db, "t")
+        mine = "SELECT status FROM jobs WHERE kind = 'note_warm' AND ref_id = ?"
+        assert db.scalar(mine, (note["id"],)) == "queued"             # paused, not failed
+
+        notes.get_engine().build_unit = real_build                     # quota back: it finishes
+        db.execute("UPDATE jobs SET run_after = '2000-01-01T00:00:00Z' WHERE kind = 'note_warm' AND ref_id = ?",
+                   (note["id"],))
+        assert jobs.run_one(db, "t")
+        done = notes.get_note(db, teacher, note["id"])
+        assert all(c["unit_id"] for c in done["concepts"])
+    finally:
+        notes.PREBUILD = real_prebuild
+        notes.get_engine().build_unit = real_build
+        jobs.set_inline(True)

@@ -1,5 +1,8 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, File, UploadFile
 from pydantic import BaseModel, Field
+
+from app.core.config import get_settings
+from app.core.errors import AppError
 
 from app.core import ratelimit
 
@@ -42,6 +45,36 @@ class DoneBody(BaseModel):
 
 class CommentBody(BaseModel):
     body: str = Field(min_length=1, max_length=2000)
+
+
+@router.post("/extract")
+def extract_text(file: UploadFile = File(...), ctx: Ctx = Depends(require_user)):
+    """Text from a PDF, Markdown or plain-text file, to fill the note editor."""
+    from app.services import documents
+
+    db = get_db()
+    ratelimit.hit(db, f"extract:user:{ctx.user_id}", 40, 3600, "You have imported many files this hour. Try again later.")
+    cap = get_settings().max_upload_mb * 1024 * 1024
+    data = file.file.read(cap + 1)
+    name = (file.filename or "file")[:120]
+    if len(data) > cap:
+        raise AppError(413, f"{name} is larger than {get_settings().max_upload_mb} MB.")
+
+    if documents.is_pdf(name, data):
+        result = documents.pdf_text(name, data)
+    elif name.lower().endswith((".txt", ".md", ".markdown")):
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            text = data.decode("latin-1")
+        result = {"text": text.replace("\x00", ""), "pages": 1, "pages_read": 1}
+    else:
+        raise AppError(400, "Use a PDF, .txt or .md file. For Word, save it as PDF first.")
+
+    limit = notes_service.MAX_BODY
+    out = {"title": name.rsplit(".", 1)[0][:200], "text": result["text"][:limit],
+           "truncated": len(result["text"]) > limit, "pages": result["pages"]}
+    return out
 
 
 @router.get("")

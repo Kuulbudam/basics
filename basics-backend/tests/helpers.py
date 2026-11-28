@@ -114,3 +114,42 @@ def make_rogue(db: Database, email: str = "rogue@example.com", name: str = "Rory
     with db.tx() as c:
         insert_user(c, org_id=None, role="rogue", name=name, email=email, password=PASSWORD)
     return ctx_of(db, email)
+
+
+def text_pdf(lines: list[str]) -> bytes:
+    """A real one-page PDF with real text in it."""
+    import io
+
+    content = "BT /F1 12 Tf 72 720 Td 14 TL " + " ".join(f"({l}) Tj T*" for l in lines) + " ET"
+    objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R "
+        "/Resources << /Font << /F1 5 0 R >> >> >>",
+        f"<< /Length {len(content)} >>\nstream\n{content}\nendstream",
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    out = io.BytesIO()
+    out.write(b"%PDF-1.4\n")
+    offsets = []
+    for i, obj in enumerate(objects, 1):
+        offsets.append(out.tell())
+        out.write(f"{i} 0 obj\n{obj}\nendobj\n".encode())
+    xref = out.tell()
+    out.write(f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode())
+    for offset in offsets:
+        out.write(f"{offset:010d} 00000 n \n".encode())
+    out.write(f"trailer << /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF".encode())
+    return out.getvalue()
+
+
+def scan_pdf(pages: int = 2) -> bytes:
+    """A PDF made only of page images (like a phone scan): no text inside."""
+    import io
+
+    from PIL import Image
+
+    images = [Image.new("RGB", (800, 1100), (255, 255, 255 - i * 10)) for i in range(pages)]
+    out = io.BytesIO()
+    images[0].save(out, format="PDF", save_all=True, append_images=images[1:])
+    return out.getvalue()

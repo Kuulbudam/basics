@@ -3,6 +3,7 @@ view of each note, and the Basics Thread that runs the engine again on every
 concept a learner opens."""
 
 import logging
+import os
 
 from app.core.context import Ctx, require_role
 from app.core.db import Conn, Database, dumps, iso, loads, new_id
@@ -20,6 +21,7 @@ from app.services.notifications import notify_many
 logger = logging.getLogger("basics.notes")
 
 MIN_BODY = 40
+PREBUILD = max(1, int(os.getenv("BASICS_NOTE_PREBUILD", "3")))   # concepts built before a lesson is "ready"
 MAX_BODY = 60000
 MAX_TITLE = 200
 
@@ -337,7 +339,11 @@ def run_note_job(db: Database, note_id: str) -> None:
         map_dict = ensure_mapped(db, row)
         engine = get_engine()
         engine_note_id = _engine_id(db, note_id)
-        requests = [engine.note_request(note_id=engine_note_id, concept=n["name"]) for n in map_dict["nodes"]]
+        # The main concept first, then the rest in the order of the map. Only the
+        # first PREBUILD are built now; the lesson is ready after that and the rest
+        # are built in the background (or on the spot when a learner taps one).
+        nodes = sorted(map_dict["nodes"], key=lambda n: n["id"] != map_dict.get("anchor"))
+        requests = [engine.note_request(note_id=engine_note_id, concept=n["name"]) for n in nodes[:PREBUILD]]
 
         # Units built before (by any server process) come from the database, not the AI.
         with db.reader() as c:
@@ -362,6 +368,55 @@ def run_note_job(db: Database, note_id: str) -> None:
             (iso(), note_id),
         )
     ratelimit_record(db, row, len(units))
+
+    if len(map_dict["nodes"]) > PREBUILD:
+        jobs.enqueue(db, "note_warm", note_id, org_id=row["organization_id"], max_attempts=8)
+
+
+def run_warm_job(db: Database, note_id: str) -> None:
+    """Background job: build the concepts not built yet, one at a time, so a
+    learner who taps them later gets them at once. Stops quietly when the note
+    changes or is deleted; a rate limit pauses it and it resumes later."""
+    with db.reader() as c:
+        row = c.one("SELECT * FROM notes WHERE id = ?", (note_id,))
+    if row is None or row["basics_status"] != "ready" or not row["map_json"] or not row["engine_note_id"]:
+        return
+
+    map_dict = loads(row["map_json"], {})
+    engine = get_engine()
+    with db.reader() as c:
+        if not hydrate_note(c, row["engine_note_id"]):
+            return
+        built = {slug(u["concept"]) for u in c.query("SELECT concept FROM basics_units WHERE note_id = ?", (note_id,))}
+
+    owner = row["owner_id"] if row["organization_id"] is None else None
+    made = 0
+    for node in map_dict.get("nodes", []):
+        if slug(node["name"]) in built:
+            continue
+        try:
+            request = engine.note_request(note_id=row["engine_note_id"], concept=node["name"])
+            with db.reader() as c:
+                preload_units(c, [engine.unit_id_for(request)])
+            unit = engine.build_unit(request)
+        except EngineError as exc:
+            if getattr(exc, "transient", False):
+                ratelimit_record(db, row, made)
+                raise jobs.RetryLater(str(exc)) from exc
+            logger.warning("could not prebuild %r for note %s: %s", node["name"], note_id, exc)
+            continue
+        with db.tx() as c:
+            current = c.one("SELECT engine_note_id FROM notes WHERE id = ?", (note_id,))
+            if current is None or current["engine_note_id"] != row["engine_note_id"]:
+                return          # the note was edited or deleted meanwhile
+            persist_unit(c, unit, org_id=row["organization_id"], owner_id=owner, note_id=note_id)
+        made += 1
+    ratelimit_record(db, row, made)
+
+
+def fail_warm_job(db: Database, note_id: str, message: str) -> None:
+    """Prebuilding is only a speed-up: concepts are still built when tapped."""
+    logger.info("prebuilding for note %s stopped: %s", note_id, message)
 
 
 def ratelimit_record(db: Database, row: dict, units: int) -> None:

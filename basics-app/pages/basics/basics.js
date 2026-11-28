@@ -65,7 +65,8 @@ function loadForMastery() {
     if (!missing.length)
         return;
     basicsLoading = true;
-    Promise.all(missing.map(c => ensureUnit(f, c))).then(() => { basicsLoading = false; redrawBasics(); }).catch(e => {
+    // One at a time: firing them all at once only runs into the AI's rate limit.
+    missing.reduce((chain, c) => chain.then(() => ensureUnit(f, c)), Promise.resolve()).then(() => { basicsLoading = false; redrawBasics(); }).catch(e => {
         basicsLoading = false;
         basicsError = e.message;
         redrawBasics();

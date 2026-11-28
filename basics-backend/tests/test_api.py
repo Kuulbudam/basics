@@ -337,3 +337,50 @@ def test_the_first_school_is_created_from_settings_and_the_admin_gets_a_link(mon
 
     assert first_run.create_first_school(db) is False                 # runs once only
     assert db.scalar("SELECT COUNT(*) FROM organizations") == 1
+
+
+def test_notes_can_be_imported_from_a_pdf():
+    from tests.helpers import scan_pdf, text_pdf
+
+    with client_for() as client:
+        make_school(get_db(), "Alpha School", "alpha")
+        sign_in(client, "teacher@alpha.edu")
+
+        pdf = text_pdf(["Velocity is the rate of change of displacement with time.",
+                        "It is a vector quantity measured in metres per second."])
+        r = client.post("/api/notes/extract", headers=H, files={"file": ("Velocity notes.pdf", pdf, "application/pdf")})
+        assert r.status_code == 200, r.text
+        assert "rate of change of displacement" in r.json()["text"] and r.json()["title"] == "Velocity notes"
+
+        scan = client.post("/api/notes/extract", headers=H, files={"file": ("scan.pdf", scan_pdf(), "application/pdf")})
+        assert scan.status_code == 400 and "scan" in scan.json()["detail"]
+
+        fake = client.post("/api/notes/extract", headers=H, files={"file": ("x.pdf", b"%PDF-1.4 rubbish", "application/pdf")})
+        assert fake.status_code == 400
+
+        word = client.post("/api/notes/extract", headers=H, files={"file": ("x.docx", b"PK..", "application/octet-stream")})
+        assert word.status_code == 400 and "PDF" in word.json()["detail"]
+
+        txt = client.post("/api/notes/extract", headers=H, files={"file": ("a.md", "# Skull\nThe cranium protects the brain.".encode(), "text/markdown")})
+        assert "cranium" in txt.json()["text"]
+
+
+def test_a_pdf_script_becomes_one_page_per_pdf_page():
+    from tests.helpers import scan_pdf
+
+    with client_for() as client:
+        w = make_school(get_db(), "Alpha School", "alpha")
+        sign_in(client, "teacher@alpha.edu")
+        test = client.post("/api/tests", headers=H, json={
+            "course_id": w["course"]["id"], "title": "Written", "status": "Published",
+            "questions": [{"t": "Calculation", "q": "A car travels 100 m in 20 s. Calculate its velocity.",
+                           "c": [["Answer", "2"]]},
+                          {"t": "Calculation", "q": "A 5 kg mass accelerates at 2 m/s2. Find the force.",
+                           "c": [["Answer", "2"]]}]}).json()
+
+        sub = client.post("/api/submissions/upload", headers=H,
+                          data={"test_id": test["id"], "student_id": w["ann"].user_id},
+                          files=[("files", ("script.pdf", scan_pdf(2), "application/pdf"))])
+        assert sub.status_code == 200, sub.text
+        assert get_db().scalar("SELECT COUNT(*) FROM submission_files WHERE submission_id = ?", (sub.json()["id"],)) == 2
+        assert sub.json()["status"] == "Ungraded"

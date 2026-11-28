@@ -416,12 +416,24 @@ def upload_scripts(
     if len(files) > 30:
         raise bad_request("That is too many pages (30 at most).")
 
-    clean_pages = []
+    # A PDF becomes one page image per PDF page, in order.
+    from app.services import documents
+
+    expanded: list[tuple[str, bytes]] = []
     for name, data in files:
         name = _safe_name(name)
+        if Path(name).suffix.lower() == ".pdf" or documents.is_pdf(name, data[:1024]):
+            expanded += documents.pdf_page_images(name, data, max_pages=30)
+        else:
+            expanded.append((name, data))
+    if len(expanded) > 30:
+        raise bad_request("That is too many pages (30 at most, counting every PDF page).")
+
+    clean_pages = []
+    for name, data in expanded:
         ext = Path(name or "").suffix.lower()
         if ext not in ALLOWED_IMAGES:
-            raise bad_request(f"{name}: upload a JPEG, PNG or WebP photo.")
+            raise bad_request(f"{name}: upload a PDF, or a JPEG, PNG or WebP photo.")
         clean_pages.append((name, storage.sanitize_image(name, data)))
 
     sub_id = new_id()

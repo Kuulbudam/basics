@@ -20,7 +20,7 @@ from app.core.ratelimit import GlobalLimiter
 logger = logging.getLogger("basics.http")
 
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
-UPLOAD_PATHS = ("/api/submissions/upload",)
+UPLOAD_PATHS = ("/api/submissions/upload", "/api/notes/extract")
 
 
 def _csp() -> str:

@@ -10,6 +10,8 @@ const uploadForm = { m: 'one', a: '', s: '', f: [], b: [], done: '', busy: false
 
 const matricKeyFromFilename = s => s.replace(/\.[^.]+$/, '').split(/[_\s]/)[0].replace(/-/g, '/').toUpperCase();
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const SCRIPT_TYPES = [...IMAGE_TYPES, 'application/pdf'];
+const isScriptFile = f => SCRIPT_TYPES.includes(f.type) || /\.pdf$/i.test(f.name);
 
 // Tests that have at least one written question can take a paper script.
 const uploadableTests = () => Object.values(TEST_DATA).filter(t => t.status !== 'Draft' && t.questions.some(q => q.t !== 'Multiple choice'));
@@ -22,9 +24,9 @@ const pageThumb = f => f.img ? `<img src='${f.url}' alt='' style='width:56px;hei
 
 const pageRows = f => f.map((x, i) => `<div class='li'><span style='display:flex;gap:12px;align-items:center'>${pageThumb(x)}<span><b>Page ${i + 1}${TEST_DATA[uploadForm.a] ? ' · question ' + (i + 1) : ''}</b><div class='sub'>${E(x.name)}</div></span></span><button class='btn' data-ur='${i}' aria-label='Remove page ${i + 1}'>${icon('trash', 16)}</button></div>`).join('');
 
-const singleUploadCard = S => `<div class='card'><label class='fl'>Student<select class='ci' data-u='s'><option value=''>Select a student</option>${S.map(u => `<option value='${E(u.id)}'${uploadForm.s === u.id ? ' selected' : ''}>${E(u.n)} (${E(u.m)})</option>`).join('')}</select></label><p class='sub'>Add every page of the script, in order. One page per question. JPEG, PNG or WebP photos work.</p><input type='file' id='upf' accept='image/jpeg,image/png,image/webp' multiple aria-label='Script pages'>${pageRows(uploadForm.f)}<div style='margin-top:12px'><button class='cta' data-uu ${uploadForm.a && uploadForm.s && uploadForm.f.length && !uploadForm.busy ? '' : 'disabled'}>${uploadForm.busy ? 'Uploading…' : 'Upload script'}</button></div></div>`;
+const singleUploadCard = S => `<div class='card'><label class='fl'>Student<select class='ci' data-u='s'><option value=''>Select a student</option>${S.map(u => `<option value='${E(u.id)}'${uploadForm.s === u.id ? ' selected' : ''}>${E(u.n)} (${E(u.m)})</option>`).join('')}</select></label><p class='sub'>Add every page of the script, in order. One page per question. JPEG, PNG or WebP photos work.</p><input type='file' id='upf' accept='image/jpeg,image/png,image/webp,application/pdf,.pdf' multiple aria-label='Script pages'>${pageRows(uploadForm.f)}<div style='margin-top:12px'><button class='cta' data-uu ${uploadForm.a && uploadForm.s && uploadForm.f.length && !uploadForm.busy ? '' : 'disabled'}>${uploadForm.busy ? 'Uploading…' : 'Upload script'}</button></div></div>`;
 
-const bulkUploadCard = S => `<div class='card'><p class='sub'>Select all the scripts at once. Name each file with the student matric number, using dashes instead of slashes, such as VUG-CEG-26-3300.jpg. Extra pages can be named VUG-CEG-26-3300_2.jpg.</p><input type='file' id='upb' accept='image/jpeg,image/png,image/webp' multiple aria-label='Script files'>${uploadForm.b.length ? table(['Matric no.', 'Pages', 'Student'], uploadForm.b.map((g, i) => [E(g.k), g.f.length, `<select class='ci' data-bs='${i}' aria-label='Student for ${E(g.k)}'><option value=''>Not matched</option>${S.map(u => `<option value='${E(u.id)}'${g.s === u.id ? ' selected' : ''}>${E(u.n)}</option>`).join('')}</select>`])) + `<p class='sub'>${uploadForm.b.filter(g => g.s).length} of ${uploadForm.b.length} scripts matched. Unmatched scripts are skipped.</p>` : ''}<div style='margin-top:12px'><button class='cta' data-ub ${uploadForm.a && uploadForm.b.some(g => g.s) && !uploadForm.busy ? '' : 'disabled'}>${uploadForm.busy ? 'Uploading…' : 'Upload ' + (uploadForm.b.filter(g => g.s).length || '') + ' scripts'}</button></div></div>`;
+const bulkUploadCard = S => `<div class='card'><p class='sub'>Select all the scripts at once. Name each file with the student matric number, using dashes instead of slashes, such as VUG-CEG-26-3300.jpg. Extra pages can be named VUG-CEG-26-3300_2.jpg.</p><input type='file' id='upb' accept='image/jpeg,image/png,image/webp,application/pdf,.pdf' multiple aria-label='Script files'>${uploadForm.b.length ? table(['Matric no.', 'Pages', 'Student'], uploadForm.b.map((g, i) => [E(g.k), g.f.length, `<select class='ci' data-bs='${i}' aria-label='Student for ${E(g.k)}'><option value=''>Not matched</option>${S.map(u => `<option value='${E(u.id)}'${g.s === u.id ? ' selected' : ''}>${E(u.n)}</option>`).join('')}</select>`])) + `<p class='sub'>${uploadForm.b.filter(g => g.s).length} of ${uploadForm.b.length} scripts matched. Unmatched scripts are skipped.</p>` : ''}<div style='margin-top:12px'><button class='cta' data-ub ${uploadForm.a && uploadForm.b.some(g => g.s) && !uploadForm.busy ? '' : 'disabled'}>${uploadForm.busy ? 'Uploading…' : 'Upload ' + (uploadForm.b.filter(g => g.s).length || '') + ' scripts'}</button></div></div>`;
 
 pages.upl = () => {
     const T = uploadableTests(), S = uploadableStudents(), one = uploadForm.m === 'one';
@@ -65,19 +67,20 @@ document.addEventListener('change', e => {
     }
     if (t.id === 'upf' && t.files.length) {
         [...t.files].forEach(f => {
-            if (!IMAGE_TYPES.includes(f.type)) {
-                toast(f.name + ' is not a JPEG, PNG or WebP photo');
+            if (!isScriptFile(f)) {
+                toast(f.name + ' is not a PDF or a JPEG, PNG or WebP photo');
                 return;
             }
-            uploadForm.f.push({ name: f.name, file: f, url: URL.createObjectURL(f), img: true });
+            const img = IMAGE_TYPES.includes(f.type);
+            uploadForm.f.push({ name: f.name, file: f, url: img ? URL.createObjectURL(f) : '', img });
         });
         rerenderPage('upl', 'upl');
     }
     if (t.id === 'upb' && t.files.length) {
         const S = uploadableStudents(), g = {};
         [...t.files].forEach(f => {
-            if (!IMAGE_TYPES.includes(f.type)) {
-                toast(f.name + ' is not a JPEG, PNG or WebP photo');
+            if (!isScriptFile(f)) {
+                toast(f.name + ' is not a PDF or a JPEG, PNG or WebP photo');
                 return;
             }
             const k = matricKeyFromFilename(f.name);

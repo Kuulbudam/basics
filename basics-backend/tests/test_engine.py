@@ -804,7 +804,7 @@ def test_a_restarted_engine_can_be_rehydrated():
 
 
 
-def test_rate_limited_calls_are_retried_then_fall_back_to_the_next_model():
+def test_a_rate_limited_model_rests_while_the_next_one_answers():
     from app.engine.providers.resilient import ResilientProvider
 
     class Fake:
@@ -816,20 +816,61 @@ def test_rate_limited_calls_are_retried_then_fall_back_to_the_next_model():
         def complete(self, request):
             self.calls += 1
             if self.calls <= self.failures:
-                raise ProviderError("AI server returned HTTP 429: slow down", transient=self.transient, retry_after=1)
+                raise ProviderError("AI server returned HTTP 429: slow down", transient=self.transient, retry_after=7)
             return self.model
 
+    now = [0.0]
     waits = []
-    first, second = Fake("a", failures=99), Fake("b", failures=1)
-    chain = ResilientProvider([first, second], retries=2, sleep=waits.append)
-    assert chain.complete(_request()) == "b"
-    assert first.calls == 3 and second.calls == 2 and waits == [1, 1, 1]
+
+    def sleep(s):
+        waits.append(s)
+        now[0] += s
+
+    # The busy model is skipped at once: no waiting at all.
+    first, second = Fake("a", failures=99), Fake("b", failures=0)
+    chain = ResilientProvider([first, second], spread=False, sleep=sleep, clock=lambda: now[0])
+    assert chain.complete(_request()) == "b" and waits == []
+    # While "a" rests, calls go straight to "b".
+    assert chain.complete(_request()) == "b" and first.calls == 1
+
+    # When every model is busy, wait only until the first is free again.
+    solo = Fake("a", failures=1)
+    one = ResilientProvider([solo], sleep=sleep, clock=lambda: now[0])
+    assert one.complete(_request()) == "a" and waits == [7]
+
+    # Spreading takes turns across free models.
+    x, y = Fake("x", 0), Fake("y", 0)
+    shared = ResilientProvider([x, y], spread=True, sleep=sleep, clock=lambda: now[0])
+    for _ in range(4):
+        shared.complete(_request())
+    assert x.calls == 2 and y.calls == 2
 
     # A permanent error (wrong key) is not retried.
     broken = Fake("a", failures=99, transient=False)
     with pytest.raises(ProviderError):
-        ResilientProvider([broken, Fake("b", 0)], sleep=waits.append).complete(_request())
+        ResilientProvider([broken, Fake("b", 0)], spread=False, sleep=sleep).complete(_request())
     assert broken.calls == 1
+
+
+def test_reasoning_models_are_asked_to_think_briefly():
+    seen = []
+
+    class Reply:
+        status_code = 200
+        text = ""
+
+        def json(self):
+            return {"choices": [{"message": {"content": "{}"}, "finish_reason": "stop"}]}
+
+    def post(url, json, headers, timeout):
+        seen.append(json)
+        return Reply()
+
+    for model, expected in (("openai/gpt-oss-120b", "low"), ("qwen/qwen3.8-27b", "none"),
+                            ("llama-3.3-70b-versatile", None)):
+        OpenAICompatProvider(base_url="https://x/v1", model=model, http_post=post,
+                             reasoning_effort="low").complete(_request())
+        assert seen[-1].get("reasoning_effort") == expected, model
 
 
 def test_http_status_decides_whether_an_error_is_temporary():

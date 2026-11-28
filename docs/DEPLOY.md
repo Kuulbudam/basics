@@ -128,7 +128,12 @@ limits at console.groq.com/settings/limits). What uses it:
 | A submitted test | about 2 per written question |
 | A photographed page | 1 more per page |
 
-What Basics does to stretch the quota:
+What Basics does to stretch the quota and stay fast:
+- Reasoning models are told to think briefly (`BASICS_AI_REASONING_EFFORT=low`).
+- Calls take turns across every model in the list; a model that says "slow down"
+  rests while the others answer (`BASICS_AI_SPREAD=1`).
+- A lesson is ready once its first 3 concepts are built (`BASICS_NOTE_PREBUILD`);
+  the rest are built in the background, or on the spot when a learner taps one.
 - Anything already built is stored and reused, across every server process.
 - When a model hits its limit, the next model in `BASICS_AI_FALLBACK_MODELS` is
   tried (each has its own quota).
