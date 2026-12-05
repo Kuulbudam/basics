@@ -21,6 +21,11 @@ class MailError(RuntimeError):
     pass
 
 
+def _safe(value, limit: int = 200) -> str:
+    """One log line's worth: no line breaks that could forge log entries."""
+    return str(value or "").replace("\r", " ").replace("\n", " ")[:limit]
+
+
 def _sender(settings: AppSettings) -> dict:
     name, address = parseaddr(settings.smtp_from)
     return {"name": name or "Basics", "email": address}
@@ -38,10 +43,10 @@ def _send_brevo_api(settings: AppSettings, to: str, subject: str, body: str) -> 
             timeout=15,
         )
     except Exception as exc:
-        logger.error("email to %s failed: %s", to, type(exc).__name__)
+        logger.error("email to %s failed: %s", _safe(to), type(exc).__name__)
         raise MailError("Could not send email.") from exc
     if response.status_code >= 400:
-        logger.error("email to %s refused by Brevo: HTTP %s %s", to, response.status_code, response.text[:200])
+        logger.error("email to %s refused by Brevo: HTTP %s %s", _safe(to), response.status_code, _safe(response.text))
         raise MailError("Could not send email.")
 
 
@@ -53,7 +58,10 @@ def send_email(settings: AppSettings, to: str, subject: str, body: str, *, secre
     if not settings.smtp_host:
         if settings.production:
             raise MailError("Email is not configured (BASICS_SMTP_HOST).")
-        logger.warning("EMAIL (not sent, SMTP not configured) to=%s subject=%s\n%s", to, subject, body)
+        # Development only: note the email in the log. Bodies are never logged: every
+        # email Basics sends carries a secret (sign-in code, reset link, temporary
+        # password). In dev mode the sign-in code is shown on the login screen instead.
+        logger.warning("EMAIL (not sent, SMTP not configured) to=%s subject=%s", _safe(to), _safe(subject))
         return
 
     message = EmailMessage()
@@ -77,5 +85,5 @@ def send_email(settings: AppSettings, to: str, subject: str, body: str, *, secre
             smtp.send_message(message)
     except Exception as exc:
         # Never include the message body (it may hold a code) in the error.
-        logger.error("email to %s failed: %s", to, type(exc).__name__)
+        logger.error("email to %s failed: %s", _safe(to), type(exc).__name__)
         raise MailError("Could not send email.") from exc

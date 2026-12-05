@@ -1,0 +1,569 @@
+"""Roles, staff and parent accounts, classes, terms and the audit log."""
+
+from __future__ import annotations
+
+import logging
+
+from app.core import security
+from app.core.config import get_settings
+from app.core.context import Ctx, require_school
+from app.core.db import Conn, Database, clean_email, dumps, iso, loads, new_id
+from app.core.errors import bad_request, conflict, forbidden, not_found
+from app.core.mailer import send_email
+from app.services.auth import audit, insert_user
+from app.school import permissions as P
+
+logger = logging.getLogger("basics.school")
+
+
+def kobo(naira) -> int:
+    """Naira (number or text like '25,000.50') to whole kobo."""
+    try:
+        value = float(str(naira).replace(",", "").replace("₦", "").strip() or 0)
+    except ValueError as exc:
+        raise bad_request("Amounts must be numbers.") from exc
+    if value < 0:
+        raise bad_request("Amounts cannot be negative.")
+    if value > 1_000_000_000:
+        raise bad_request("That amount is too large.")
+    return int(round(value * 100))
+
+
+def naira(amount_kobo: int | None) -> float:
+    return round((amount_kobo or 0) / 100, 2)
+
+
+def text(value, limit: int = 200) -> str:
+    return " ".join(str(value or "").split())[:limit]
+
+
+def log_safe(value, limit: int = 300) -> str:
+    """A value fit for one log line: no line breaks that could forge entries."""
+    return str(value or "").replace("\r", " ").replace("\n", " ")[:limit]
+
+
+def email_of(value) -> str:
+    try:
+        return clean_email(value or "")
+    except ValueError as exc:
+        raise bad_request(str(exc)) from exc
+
+
+def org_of(ctx: Ctx) -> str:
+    org_id = require_school(ctx)
+    if ctx.role in ("student", "parent"):
+        raise forbidden("This is for school staff.")
+    return org_id
+
+
+# ---------------------------------------------------------------- roles
+
+def role_templates() -> dict:
+    return {
+        "modules": [
+            {"key": k, "label": v[0], "group": v[1], "description": v[2], "sensitive": v[3]}
+            for k, v in P.MODULES.items()
+        ],
+        "templates": {name: perms for name, perms in P.TEMPLATES.items()},
+        "levels": P.LEVEL_NAMES,
+    }
+
+
+def _role_out(row: dict, holders: int = 0) -> dict:
+    return {
+        "id": row["id"], "name": row["name"], "description": row["description"],
+        "template": row["template"], "permissions": P.clean_permissions(loads(row["permissions_json"], {})),
+        "holders": holders,
+    }
+
+
+def list_roles(db: Database, ctx: Ctx) -> list[dict]:
+    org_id = org_of(ctx)
+    with db.reader() as c:
+        rows = c.query(
+            "SELECT r.*, (SELECT COUNT(*) FROM staff_roles sr WHERE sr.role_id = r.id) AS holders "
+            "FROM school_roles r WHERE r.organization_id = ? ORDER BY r.name", (org_id,))
+    return [_role_out(r, r["holders"]) for r in rows]
+
+
+def save_role(db: Database, ctx: Ctx, role_id: str | None, *, name: str, description: str = "",
+              template: str = "", permissions: dict | None = None) -> dict:
+    org_id = org_of(ctx)
+    name = text(name, 80)
+    if not name:
+        raise bad_request("Give the role a name.")
+    if template and template not in P.TEMPLATES:
+        template = ""
+    perms = P.clean_permissions(permissions if permissions is not None else P.TEMPLATES.get(template, {}))
+    with db.tx() as c:
+        P.need(c, ctx, "people", P.APPROVE)
+        clash = c.one("SELECT id FROM school_roles WHERE organization_id = ? AND lower(name) = lower(?)",
+                      (org_id, name))
+        if clash and clash["id"] != role_id:
+            raise conflict("A role with that name already exists.")
+        if role_id:
+            if not c.one("SELECT id FROM school_roles WHERE id = ? AND organization_id = ?", (role_id, org_id)):
+                raise not_found("That role was not found.")
+            c.execute("UPDATE school_roles SET name = ?, description = ?, template = ?, permissions_json = ?, "
+                      "updated_at = ? WHERE id = ?",
+                      (name, text(description, 300), template, dumps(perms), iso(), role_id))
+            audit(c, org_id, ctx.user_id, "role_updated", f"{name}: {dumps(perms)}")
+        else:
+            role_id = new_id()
+            c.execute("INSERT INTO school_roles (id, organization_id, name, description, template, "
+                      "permissions_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                      (role_id, org_id, name, text(description, 300), template, dumps(perms), iso(), iso()))
+            audit(c, org_id, ctx.user_id, "role_created", f"{name}: {dumps(perms)}")
+        row = c.one("SELECT * FROM school_roles WHERE id = ?", (role_id,))
+    return _role_out(row)
+
+
+def delete_role(db: Database, ctx: Ctx, role_id: str) -> None:
+    org_id = org_of(ctx)
+    with db.tx() as c:
+        P.need(c, ctx, "people", P.APPROVE)
+        row = c.one("SELECT name FROM school_roles WHERE id = ? AND organization_id = ?", (role_id, org_id))
+        if not row:
+            raise not_found("That role was not found.")
+        c.execute("DELETE FROM school_roles WHERE id = ?", (role_id,))
+        audit(c, org_id, ctx.user_id, "role_deleted", row["name"])
+
+
+# ---------------------------------------------------------------- staff
+
+PROFILE_FIELDS = ("staff_no", "phone", "job_title", "employment_type", "date_employed", "next_of_kin")
+PRIVATE_FIELDS = ("bank_name", "bank_account")
+
+
+def _can_see_pay(c: Conn, ctx: Ctx) -> bool:
+    return P.has(c, ctx, "payroll", P.VIEW) or P.has(c, ctx, "hr", P.EDIT)
+
+
+def _staff_out(c: Conn, ctx: Ctx, user: dict, profile: dict | None, roles: list[dict], pay: bool) -> dict:
+    profile = profile or {}
+    out = {
+        "id": user["id"], "name": user["name"], "email": user["email"], "account": user["role"],
+        "status": user["status"], "department": user.get("department") or "",
+        "last_login_at": user.get("last_login_at"),
+        "roles": roles,
+        **{f: profile.get(f, "") or "" for f in PROFILE_FIELDS},
+    }
+    if pay or user["id"] == ctx.user_id:
+        out.update({f: profile.get(f, "") or "" for f in PRIVATE_FIELDS})
+        out["basic_salary"] = naira(profile.get("basic_salary_kobo"))
+        out["allowances"] = loads(profile.get("allowances_json"), [])
+        out["deductions"] = loads(profile.get("deductions_json"), [])
+    return out
+
+
+def list_staff(db: Database, ctx: Ctx) -> list[dict]:
+    org_id = org_of(ctx)
+    with db.reader() as c:
+        if not (P.has(c, ctx, "people") or P.has(c, ctx, "hr") or P.has(c, ctx, "payroll")):
+            raise forbidden("Your role cannot see the staff list.")
+        pay = _can_see_pay(c, ctx)
+        users = c.query("SELECT * FROM users WHERE organization_id = ? AND role IN ('staff', 'instructor', 'admin') "
+                        "ORDER BY name", (org_id,))
+        profiles = {p["user_id"]: p for p in c.query("SELECT * FROM staff_profiles WHERE organization_id = ?", (org_id,))}
+        roles: dict[str, list[dict]] = {}
+        for r in c.query("SELECT sr.user_id, sr.scope, r.id, r.name FROM staff_roles sr JOIN school_roles r "
+                         "ON r.id = sr.role_id WHERE r.organization_id = ?", (org_id,)):
+            roles.setdefault(r["user_id"], []).append({"id": r["id"], "name": r["name"], "scope": r["scope"]})
+        return [_staff_out(c, ctx, u, profiles.get(u["id"]), roles.get(u["id"], []), pay) for u in users]
+
+
+def _set_roles(c: Conn, org_id: str, user_id: str, roles: list) -> None:
+    c.execute("DELETE FROM staff_roles WHERE user_id = ?", (user_id,))
+    seen = set()
+    for item in roles or []:
+        role_id = item.get("id") if isinstance(item, dict) else str(item)
+        scope = text(item.get("scope", ""), 80) if isinstance(item, dict) else ""
+        if not role_id or role_id in seen:
+            continue
+        if not c.one("SELECT id FROM school_roles WHERE id = ? AND organization_id = ?", (role_id, org_id)):
+            raise bad_request("One of the roles does not exist.")
+        if scope and not scope.startswith(("section:", "class:")):
+            raise bad_request("A scope is 'section:<name>' or 'class:<id>'.")
+        if scope.startswith("class:") and not c.one(
+                "SELECT id FROM school_classes WHERE id = ? AND organization_id = ?", (scope[6:], org_id)):
+            raise bad_request("That class does not exist.")
+        seen.add(role_id)
+        c.execute("INSERT INTO staff_roles (user_id, role_id, scope) VALUES (?, ?, ?)", (user_id, role_id, scope))
+
+
+def _pay_lines(items) -> list[dict]:
+    out = []
+    for item in items or []:
+        label = text((item or {}).get("label"), 60)
+        if not label:
+            continue
+        line = {"label": label}
+        if (item or {}).get("percent") not in (None, ""):
+            pct = float(item["percent"])
+            if not 0 <= pct <= 100:
+                raise bad_request("A percentage must be between 0 and 100.")
+            line["percent"] = pct
+        else:
+            line["amount"] = naira(kobo(item.get("amount", 0)))
+        out.append(line)
+    return out[:20]
+
+
+def _save_profile(c: Conn, ctx: Ctx, org_id: str, user_id: str, data: dict) -> None:
+    current = c.one("SELECT * FROM staff_profiles WHERE user_id = ?", (user_id,))
+    values = {f: text(data.get(f, (current or {}).get(f, "")), 120) for f in PROFILE_FIELDS}
+    pay_fields = {}
+    if P.has(c, ctx, "payroll", P.EDIT) or P.has(c, ctx, "hr", P.EDIT):
+        for f in PRIVATE_FIELDS:
+            pay_fields[f] = text(data.get(f, (current or {}).get(f, "")), 60)
+        if "basic_salary" in data:
+            pay_fields["basic_salary_kobo"] = kobo(data["basic_salary"])
+        if "allowances" in data:
+            pay_fields["allowances_json"] = dumps(_pay_lines(data["allowances"]))
+        if "deductions" in data:
+            pay_fields["deductions_json"] = dumps(_pay_lines(data["deductions"]))
+    if current is None:
+        c.execute("INSERT INTO staff_profiles (user_id, organization_id, created_at, updated_at) VALUES (?, ?, ?, ?)",
+                  (user_id, org_id, iso(), iso()))
+    fields = {**values, **pay_fields}
+    sets = ", ".join(f"{k} = ?" for k in fields)
+    c.execute(f"UPDATE staff_profiles SET {sets}, updated_at = ? WHERE user_id = ?",
+              (*fields.values(), iso(), user_id))
+
+
+def _invite(email: str, name: str, password: str, school: str, kind: str) -> bool:
+    settings = get_settings()
+    if not (settings.smtp_host or settings.brevo_api_key):
+        return False
+    url = (settings.public_url or "").rstrip("/") + "/app/"
+    body = (f"Hello {name},\n\n{school} has created a Basics {kind} account for you.\n\n"
+            f"Sign in at {url} with this email and the temporary password below. "
+            f"You will choose your own password the first time you sign in.\n\n"
+            f"Temporary password: {password}\n")
+    try:
+        send_email(settings, email, f"Your {school} account on Basics", body, secret=password)
+        return True
+    except Exception:  # the account exists either way; the admin can share the password
+        logger.exception("invite email failed for %s", log_safe(email))
+        return False
+
+
+def create_staff(db: Database, ctx: Ctx, data: dict) -> dict:
+    org_id = org_of(ctx)
+    account = data.get("account") or "staff"
+    if account not in ("staff", "instructor"):
+        raise bad_request("A staff account is 'staff' or 'instructor' (teaching).")
+    name = text(data.get("name"), 120)
+    if not name:
+        raise bad_request("Add the person's name.")
+    password = security.temp_password()
+    with db.tx() as c:
+        P.need(c, ctx, "people", P.EDIT)
+        if data.get("roles") and not P.has(c, ctx, "people", P.APPROVE):
+            raise forbidden("Only someone who can approve staff roles can assign them.")
+        user_id = insert_user(c, org_id=org_id, role=account, name=name, email=data.get("email", ""),
+                              password=password, department=text(data.get("department"), 80) or None,
+                              must_change_password=True)
+        _save_profile(c, ctx, org_id, user_id, data)
+        _set_roles(c, org_id, user_id, data.get("roles") or [])
+        audit(c, org_id, ctx.user_id, "staff_created", f"{account}:{email_of(data.get('email'))}")
+        school = c.scalar("SELECT name FROM organizations WHERE id = ?", (org_id,))
+    emailed = _invite(email_of(data.get("email")), name, password, school, "staff")
+    return {"id": user_id, "temporary_password": None if emailed else password, "emailed": emailed}
+
+
+def update_staff(db: Database, ctx: Ctx, user_id: str, data: dict) -> dict:
+    org_id = org_of(ctx)
+    with db.tx() as c:
+        user = c.one("SELECT * FROM users WHERE id = ? AND organization_id = ? AND role IN ('staff', 'instructor', 'admin')",
+                     (user_id, org_id))
+        if not user:
+            raise not_found("That staff member was not found.")
+        if not (P.has(c, ctx, "people", P.EDIT) or P.has(c, ctx, "hr", P.EDIT) or P.has(c, ctx, "payroll", P.EDIT)):
+            raise forbidden("Your role cannot change staff records.")
+        if "name" in data and text(data["name"], 120):
+            c.execute("UPDATE users SET name = ? WHERE id = ?", (text(data["name"], 120), user_id))
+        if "department" in data:
+            c.execute("UPDATE users SET department = ? WHERE id = ?", (text(data["department"], 80) or None, user_id))
+        _save_profile(c, ctx, org_id, user_id, data)
+        if "roles" in data:
+            P.need(c, ctx, "people", P.APPROVE)
+            if user["role"] == "admin":
+                raise bad_request("Admins already have every permission.")
+            _set_roles(c, org_id, user_id, data["roles"])
+        if data.get("status") in ("Active", "Disabled"):
+            if user_id == ctx.user_id:
+                raise bad_request("You cannot disable your own account.")
+            P.need(c, ctx, "people", P.EDIT)
+            c.execute("UPDATE users SET status = ? WHERE id = ?", (data["status"], user_id))
+        audit(c, org_id, ctx.user_id, "staff_updated", f"{user['email']}: {', '.join(sorted(data))}")
+    return next(s for s in list_staff(db, ctx) if s["id"] == user_id)
+
+
+# ---------------------------------------------------------------- classes and terms
+
+def list_classes(db: Database, ctx: Ctx) -> list[dict]:
+    org_id = require_school(ctx)
+    with db.reader() as c:
+        rows = c.query(
+            "SELECT k.*, u.name AS form_teacher, (SELECT COUNT(*) FROM class_students cs WHERE cs.class_id = k.id) AS size "
+            "FROM school_classes k LEFT JOIN users u ON u.id = k.form_teacher_id "
+            "WHERE k.organization_id = ? ORDER BY k.section, k.name", (org_id,))
+        members: dict[str, list[str]] = {}
+        for r in c.query("SELECT cs.class_id, cs.student_id FROM class_students cs JOIN school_classes k "
+                         "ON k.id = cs.class_id WHERE k.organization_id = ?", (org_id,)):
+            members.setdefault(r["class_id"], []).append(r["student_id"])
+    return [{"id": r["id"], "name": r["name"], "section": r["section"], "form_teacher_id": r["form_teacher_id"],
+             "form_teacher": r["form_teacher"] or "", "size": r["size"], "students": members.get(r["id"], [])}
+            for r in rows]
+
+
+def save_class(db: Database, ctx: Ctx, class_id: str | None, data: dict) -> dict:
+    org_id = org_of(ctx)
+    name, section = text(data.get("name"), 40), text(data.get("section"), 40)
+    if not name:
+        raise bad_request("Give the class a name, for example JSS 1A.")
+    with db.tx() as c:
+        P.need(c, ctx, "students", P.EDIT)
+        teacher = data.get("form_teacher_id") or None
+        if teacher and not c.one("SELECT id FROM users WHERE id = ? AND organization_id = ? AND role IN ('instructor', 'staff', 'admin')",
+                                 (teacher, org_id)):
+            raise bad_request("The form teacher must be a staff member of this school.")
+        clash = c.one("SELECT id FROM school_classes WHERE organization_id = ? AND lower(name) = lower(?)", (org_id, name))
+        if clash and clash["id"] != class_id:
+            raise conflict("A class with that name already exists.")
+        if class_id:
+            if not c.one("SELECT id FROM school_classes WHERE id = ? AND organization_id = ?", (class_id, org_id)):
+                raise not_found("That class was not found.")
+            c.execute("UPDATE school_classes SET name = ?, section = ?, form_teacher_id = ? WHERE id = ?",
+                      (name, section, teacher, class_id))
+        else:
+            class_id = new_id()
+            c.execute("INSERT INTO school_classes (id, organization_id, name, section, form_teacher_id, created_at) "
+                      "VALUES (?, ?, ?, ?, ?, ?)", (class_id, org_id, name, section, teacher, iso()))
+        if "students" in data:
+            ids = [s for s in dict.fromkeys(data.get("students") or []) if s]
+            if ids:
+                marks = ",".join("?" * len(ids))
+                found = {r["id"] for r in c.query(
+                    f"SELECT id FROM users WHERE organization_id = ? AND role = 'student' AND id IN ({marks})",
+                    (org_id, *ids))}
+                if len(found) != len(ids):
+                    raise bad_request("Some of those students are not in this school.")
+                # a student sits in one class at a time
+                c.execute(f"DELETE FROM class_students WHERE student_id IN ({marks})", tuple(ids))
+            c.execute("DELETE FROM class_students WHERE class_id = ?", (class_id,))
+            for sid in ids:
+                c.execute("INSERT INTO class_students (class_id, student_id) VALUES (?, ?)", (class_id, sid))
+        audit(c, org_id, ctx.user_id, "class_saved", name)
+    return next(k for k in list_classes(db, ctx) if k["id"] == class_id)
+
+
+def delete_class(db: Database, ctx: Ctx, class_id: str) -> None:
+    org_id = org_of(ctx)
+    with db.tx() as c:
+        P.need(c, ctx, "students", P.APPROVE)
+        row = c.one("SELECT name FROM school_classes WHERE id = ? AND organization_id = ?", (class_id, org_id))
+        if not row:
+            raise not_found("That class was not found.")
+        if c.scalar("SELECT COUNT(*) FROM results WHERE class_id = ?", (class_id,)):
+            raise conflict("This class has results. Move its students instead of deleting it.")
+        c.execute("DELETE FROM school_classes WHERE id = ?", (class_id,))
+        audit(c, org_id, ctx.user_id, "class_deleted", row["name"])
+
+
+def class_of(c: Conn, student_id: str) -> dict | None:
+    return c.one("SELECT k.id, k.name, k.section FROM class_students cs JOIN school_classes k ON k.id = cs.class_id "
+                 "WHERE cs.student_id = ?", (student_id,))
+
+
+def list_terms(db: Database, ctx: Ctx) -> list[dict]:
+    org_id = require_school(ctx)
+    with db.reader() as c:
+        rows = c.query("SELECT * FROM terms WHERE organization_id = ? ORDER BY is_current DESC, starts_on DESC, created_at DESC",
+                       (org_id,))
+    return [{"id": r["id"], "session": r["session"], "name": r["name"], "starts_on": r["starts_on"],
+             "ends_on": r["ends_on"], "current": bool(r["is_current"]), "label": f"{r['session']} {r['name']}"}
+            for r in rows]
+
+
+def save_term(db: Database, ctx: Ctx, term_id: str | None, data: dict) -> dict:
+    org_id = org_of(ctx)
+    session, name = text(data.get("session"), 20), text(data.get("name"), 30)
+    if not session or not name:
+        raise bad_request("A term needs a session (2026/2027) and a name (First term).")
+    with db.tx() as c:
+        if not (P.has(c, ctx, "fees", P.EDIT) or P.has(c, ctx, "results", P.EDIT) or P.has(c, ctx, "students", P.EDIT)):
+            raise forbidden("Your role cannot change terms.")
+        if term_id:
+            if not c.one("SELECT id FROM terms WHERE id = ? AND organization_id = ?", (term_id, org_id)):
+                raise not_found("That term was not found.")
+            c.execute("UPDATE terms SET session = ?, name = ?, starts_on = ?, ends_on = ? WHERE id = ?",
+                      (session, name, text(data.get("starts_on"), 10), text(data.get("ends_on"), 10), term_id))
+        else:
+            if c.one("SELECT id FROM terms WHERE organization_id = ? AND session = ? AND name = ?", (org_id, session, name)):
+                raise conflict("That term already exists.")
+            term_id = new_id()
+            c.execute("INSERT INTO terms (id, organization_id, session, name, starts_on, ends_on, created_at) "
+                      "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                      (term_id, org_id, session, name, text(data.get("starts_on"), 10), text(data.get("ends_on"), 10), iso()))
+        if data.get("current") or not c.scalar("SELECT COUNT(*) FROM terms WHERE organization_id = ? AND is_current = 1", (org_id,)):
+            c.execute("UPDATE terms SET is_current = CASE WHEN id = ? THEN 1 ELSE 0 END WHERE organization_id = ?",
+                      (term_id, org_id))
+        audit(c, org_id, ctx.user_id, "term_saved", f"{session} {name}")
+    return next(t for t in list_terms(db, ctx) if t["id"] == term_id)
+
+
+def current_term(c: Conn, org_id: str, term_id: str | None = None) -> dict:
+    if term_id:
+        row = c.one("SELECT * FROM terms WHERE id = ? AND organization_id = ?", (term_id, org_id))
+    else:
+        row = c.one("SELECT * FROM terms WHERE organization_id = ? AND is_current = 1", (org_id,))
+    if not row:
+        raise bad_request("Set up a term first (session and term name).")
+    return row
+
+
+# ---------------------------------------------------------------- students and parents
+
+def list_students(db: Database, ctx: Ctx) -> list[dict]:
+    org_id = org_of(ctx)
+    with db.reader() as c:
+        P.need(c, ctx, "students")
+        allowed = P.students_in_scope(c, ctx, "students")
+        rows = c.query("SELECT u.id, u.name, u.email, u.matric, u.level, u.department, u.status, k.id AS class_id, k.name AS class_name "
+                       "FROM users u LEFT JOIN class_students cs ON cs.student_id = u.id "
+                       "LEFT JOIN school_classes k ON k.id = cs.class_id "
+                       "WHERE u.organization_id = ? AND u.role = 'student' ORDER BY k.name, u.name", (org_id,))
+        parents: dict[str, list[dict]] = {}
+        for g in c.query("SELECT g.student_id, g.relation, g.phone, u.id, u.name, u.email FROM guardians g "
+                         "JOIN users u ON u.id = g.parent_id WHERE g.organization_id = ?", (org_id,)):
+            parents.setdefault(g["student_id"], []).append(
+                {"id": g["id"], "name": g["name"], "email": g["email"], "relation": g["relation"], "phone": g["phone"]})
+    return [{**r, "matric": r["matric"] or "", "level": r["level"] or "", "class_name": r["class_name"] or "",
+             "parents": parents.get(r["id"], [])}
+            for r in rows if allowed is None or r["id"] in allowed]
+
+
+def create_parent(db: Database, ctx: Ctx, data: dict) -> dict:
+    org_id = org_of(ctx)
+    name = text(data.get("name"), 120)
+    children = [s for s in dict.fromkeys(data.get("children") or []) if s]
+    if not name:
+        raise bad_request("Add the parent's name.")
+    if not children:
+        raise bad_request("Link at least one child.")
+    email = email_of(data.get("email"))
+    password = security.temp_password()
+    created = False
+    with db.tx() as c:
+        P.need(c, ctx, "students", P.EDIT)
+        existing = c.one("SELECT id, role, organization_id FROM users WHERE email = ?", (email,))
+        if existing:
+            if existing["role"] != "parent" or existing["organization_id"] != org_id:
+                raise conflict("That email already belongs to another kind of account.")
+            parent_id = existing["id"]
+        else:
+            parent_id = insert_user(c, org_id=org_id, role="parent", name=name, email=email,
+                                    password=password, must_change_password=True)
+            created = True
+        for sid in children:
+            P.check_student(c, ctx, "students", sid, P.EDIT)
+            if not c.one("SELECT id FROM users WHERE id = ? AND organization_id = ? AND role = 'student'", (sid, org_id)):
+                raise bad_request("One of the children is not a student of this school.")
+            c.execute("DELETE FROM guardians WHERE parent_id = ? AND student_id = ?", (parent_id, sid))
+            c.execute("INSERT INTO guardians (parent_id, student_id, organization_id, relation, phone, created_at) "
+                      "VALUES (?, ?, ?, ?, ?, ?)",
+                      (parent_id, sid, org_id, text(data.get("relation") or "Parent", 30), text(data.get("phone"), 30), iso()))
+        audit(c, org_id, ctx.user_id, "parent_linked", f"{email} -> {len(children)} child(ren)")
+        school = c.scalar("SELECT name FROM organizations WHERE id = ?", (org_id,))
+    emailed = created and _invite(email, name, password, school, "parent")
+    return {"id": parent_id, "created": created, "emailed": emailed,
+            "temporary_password": password if created and not emailed else None}
+
+
+def unlink_parent(db: Database, ctx: Ctx, parent_id: str, student_id: str) -> None:
+    org_id = org_of(ctx)
+    with db.tx() as c:
+        P.check_student(c, ctx, "students", student_id, P.EDIT)
+        c.execute("DELETE FROM guardians WHERE parent_id = ? AND student_id = ? AND organization_id = ?",
+                  (parent_id, student_id, org_id))
+        audit(c, org_id, ctx.user_id, "parent_unlinked", f"{parent_id} / {student_id}")
+
+
+def children_of(c: Conn, ctx: Ctx) -> list[dict]:
+    return c.query("SELECT u.id, u.name, u.matric FROM guardians g JOIN users u ON u.id = g.student_id "
+                   "WHERE g.parent_id = ? AND g.organization_id = ? ORDER BY u.name", (ctx.user_id, ctx.org_id))
+
+
+def check_child(c: Conn, ctx: Ctx, student_id: str) -> None:
+    if not c.one("SELECT 1 AS ok FROM guardians WHERE parent_id = ? AND student_id = ? AND organization_id = ?",
+                 (ctx.user_id, student_id, ctx.org_id)):
+        raise not_found("That child was not found.")
+
+
+# ---------------------------------------------------------------- audit log
+
+def list_audit(db: Database, ctx: Ctx, *, q: str = "", limit: int = 300) -> list[dict]:
+    org_id = org_of(ctx)
+    with db.reader() as c:
+        P.need(c, ctx, "audit")
+        where, params = "a.organization_id = ?", [org_id]
+        if q:
+            where += " AND (a.action LIKE ? OR a.detail LIKE ? OR u.name LIKE ?)"
+            params += [f"%{q[:60]}%"] * 3
+        rows = c.query(f"SELECT a.action, a.detail, a.created_at, u.name FROM audit_log a "
+                       f"LEFT JOIN users u ON u.id = a.user_id WHERE {where} "
+                       f"ORDER BY a.created_at DESC LIMIT ?", (*params, max(1, min(limit, 1000))))
+    return [{"action": r["action"], "detail": r["detail"], "at": r["created_at"], "by": r["name"] or "System"}
+            for r in rows]
+
+
+def my_access(db: Database, ctx: Ctx) -> dict:
+    with db.reader() as c:
+        lv = P.levels(c, ctx)
+        roles = c.query("SELECT r.name, sr.scope FROM staff_roles sr JOIN school_roles r ON r.id = sr.role_id "
+                        "WHERE sr.user_id = ?", (ctx.user_id,)) if ctx.role in ("staff", "instructor") else []
+    return {"levels": {k: P.LEVEL_NAMES[v] for k, v in lv.items()}, "roles": [r["name"] for r in roles]}
+
+
+# ---------------------------------------------------------------- school-wide announcements
+
+AUDIENCES = {"everyone": ("student", "parent", "staff", "instructor", "admin"), "staff": ("staff", "instructor", "admin"),
+             "parents": ("parent",), "students": ("student",)}
+
+
+def announce(db: Database, ctx: Ctx, data: dict) -> dict:
+    from app.services.notifications import notify_many
+    org_id = org_of(ctx)
+    title, body = text(data.get("title"), 160), str(data.get("body") or "").strip()[:2000]
+    audience = data.get("audience") or "everyone"
+    if not title or not body:
+        raise bad_request("An announcement needs a title and a message.")
+    if audience not in AUDIENCES:
+        raise bad_request("Audience is everyone, staff, parents or students.")
+    roles = AUDIENCES[audience]
+    with db.tx() as c:
+        P.need(c, ctx, "communication", P.EDIT)
+        if audience == "everyone":
+            c.execute("INSERT INTO announcements (id, organization_id, course_id, author_id, title, body, created_at) "
+                      "VALUES (?, ?, NULL, ?, ?, ?, ?)", (new_id(), org_id, ctx.user_id, title, body, iso()))
+        marks = ",".join("?" * len(roles))
+        users = [r["id"] for r in c.query(f"SELECT id FROM users WHERE organization_id = ? AND status = 'Active' AND role IN ({marks})",
+                                          (org_id, *roles))]
+        notify_many(c, org_id=org_id, user_ids=users, title=title, body=body[:500], kind="announcement")
+        audit(c, org_id, ctx.user_id, "announcement_sent", f"{audience}: {title}")
+    return {"sent_to": len(users)}
+
+
+def directory(db: Database, ctx: Ctx) -> dict:
+    """Names only, for the pickers in forms: staff, students (with class) and classes."""
+    org_id = org_of(ctx)
+    with db.reader() as c:
+        staff = c.query("SELECT id, name FROM users WHERE organization_id = ? AND role IN ('staff', 'instructor', 'admin') "
+                        "AND status = 'Active' ORDER BY name", (org_id,))
+        students = c.query("SELECT u.id, u.name, k.id AS class_id, k.name AS class_name FROM users u "
+                           "LEFT JOIN class_students cs ON cs.student_id = u.id LEFT JOIN school_classes k ON k.id = cs.class_id "
+                           "WHERE u.organization_id = ? AND u.role = 'student' AND u.status = 'Active' ORDER BY u.name", (org_id,))
+        classes = c.query("SELECT id, name, section FROM school_classes WHERE organization_id = ? ORDER BY section, name", (org_id,))
+    return {"staff": staff, "students": [{**s, "class_name": s["class_name"] or ""} for s in students], "classes": classes}

@@ -73,6 +73,7 @@ class AppSettings:
     smtp_ssl: bool = False
     brevo_api_key: str = ""               # send through Brevo's HTTPS API instead of SMTP
     youtube_api_key: str = ""             # YouTube Data API v3 key: suggested videos per note module
+    paystack_secret_key: str = ""         # Paystack secret key (sk_test_... while testing)
 
     # Files: local (a folder on a disk that survives restarts) or database.
     storage: str = "local"
@@ -171,6 +172,7 @@ class AppSettings:
             smtp_ssl=_bool("BASICS_SMTP_SSL", False),
             brevo_api_key=os.getenv("BASICS_BREVO_API_KEY", ""),
             youtube_api_key=os.getenv("BASICS_YOUTUBE_API_KEY", "").strip(),
+            paystack_secret_key=os.getenv("BASICS_PAYSTACK_SECRET_KEY", "").strip(),
             storage=os.getenv("BASICS_STORAGE", "local").strip().lower(),
             upload_dir=os.getenv("BASICS_UPLOAD_DIR", "./uploads"),
             max_upload_mb=max(1, _int("BASICS_MAX_UPLOAD_MB", 10)),

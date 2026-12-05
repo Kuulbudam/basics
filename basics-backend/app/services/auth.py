@@ -15,10 +15,11 @@ from app.core.mailer import MailError, send_email
 
 logger = logging.getLogger("basics.auth")
 
-ACCOUNT_TYPES = ("student", "instructor", "admin", "rogue")
+ACCOUNT_TYPES = ("student", "instructor", "admin", "rogue", "staff", "parent")
 ROLE_LABEL = {
     "student": "Student", "instructor": "Instructor",
     "admin": "Admin", "rogue": "Rogue learner",
+    "staff": "Staff", "parent": "Parent",
 }
 
 

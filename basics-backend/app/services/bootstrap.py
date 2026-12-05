@@ -2,6 +2,8 @@
 
 from app.core.context import Ctx
 from app.core.db import Database
+from app.school import core as school_core
+from app.school import records as school_records
 from app.services import (
     assessments, auth, basics, courses, learner, notes, notifications, people, stats,
 )
@@ -55,8 +57,21 @@ def bootstrap(db: Database, ctx: Ctx) -> dict:
         return data
 
     org = get_org(db, ctx.org_id)
+
+    if ctx.role in ("staff", "parent"):
+        # Office staff and parents: the school app loads its own data per page.
+        data["school"] = {"name": org["name"], "slug": org["slug"]}
+        data["announcements"] = notifications.list_announcements(db, ctx)
+        if ctx.role == "staff":
+            data["access"] = school_core.my_access(db, ctx)
+            data["records"] = school_records.meta(db, ctx)
+        return data
+
     data["school"] = {"name": org["name"], "slug": org["slug"], "settings": org["settings"],
                       "licence": people.licence(db, ctx)}
+    if ctx.role in ("instructor", "admin"):
+        data["access"] = school_core.my_access(db, ctx)
+        data["records"] = school_records.meta(db, ctx)
     data["courses"] = courses.list_courses(db, ctx)
     data["tests"] = assessments.list_tests(db, ctx)
     data["submissions"] = assessments.list_submissions(db, ctx)

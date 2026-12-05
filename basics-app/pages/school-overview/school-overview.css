@@ -1,0 +1,72 @@
+/* School overview (sdash) */
+
+.sov {
+  display:grid;
+  grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);
+  gap:16px;
+  align-items:start;
+}
+
+@media (max-width: 1000px) {
+  .sov { grid-template-columns:minmax(0,1fr); }
+}
+
+.sbrief-t {
+  font-size:15.5px;
+  line-height:1.65;
+  margin:10px 0 14px;
+}
+
+.sfbar {
+  height:10px;
+  border-radius:999px;
+  background:var(--s2);
+  overflow:hidden;
+  margin:14px 0 8px;
+}
+
+.sfbar i {
+  display:block;
+  height:100%;
+  border-radius:inherit;
+  background:var(--crt);
+}
+
+.sinbox {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  width:100%;
+  border:0;
+  border-radius:14px;
+  background:var(--s2);
+  color:var(--tx);
+  font:inherit;
+  font-size:14px;
+  text-align:left;
+  padding:12px 14px;
+  margin-top:8px;
+  cursor:pointer;
+}
+
+.sinbox span:nth-child(2) { flex:1; }
+.sinbox:hover { background:var(--s3); }
+
+.sinbox-n {
+  min-width:28px;
+  height:28px;
+  display:grid;
+  place-items:center;
+  border-radius:9px;
+  background:var(--crt);
+  color:var(--onc,#fff);
+  font-weight:700;
+  font-size:13px;
+}
+
+.swarn {
+  padding:10px 0;
+  border-bottom:1px solid var(--ln);
+}
+
+.swarn:last-child { border-bottom:0; }

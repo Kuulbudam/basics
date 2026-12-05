@@ -96,7 +96,13 @@ def create_announcement(
 def list_announcements(db: Database, ctx: Ctx, limit: int = 30) -> list[dict]:
     org_id = require_school(ctx)
 
-    if ctx.role == "student":
+    if ctx.role in ("parent", "staff"):
+        rows = db.query(
+            "SELECT a.*, NULL AS course_code FROM announcements a "
+            "WHERE a.organization_id = ? AND a.course_id IS NULL ORDER BY a.created_at DESC LIMIT ?",
+            (org_id, limit),
+        )
+    elif ctx.role == "student":
         rows = db.query(
             "SELECT a.*, c.code AS course_code FROM announcements a "
             "LEFT JOIN courses c ON c.id = a.course_id "

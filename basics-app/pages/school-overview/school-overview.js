@@ -1,0 +1,46 @@
+// ======================================================================
+// school-overview.js
+// The school at a glance for leadership and office staff: headline numbers,
+// what is waiting for this person, students who may need attention, and a
+// plain-language briefing written from the school's own figures.
+// ======================================================================
+
+pages.sdash = () => {
+    const d = load('overview', '/api/school/overview', 'sdash');
+    const title = `${greeting()}, ${E(greetName(ME.name))}`;
+    if (!d) return loading(title, SCHOOL ? SCHOOL.name : '');
+    if (d.error) return failed(title, d);
+    const f = d.fees, att = d.attendance_today, brief = SC.briefing;
+    const kpis = [
+        ['Students', d.counts.students, `${d.counts.classes} classes`],
+        ['Staff', d.counts.staff, `${d.counts.parents} parent accounts`],
+        att.marked ? ['Present today', att.rate + '%', `${att.absent} absent`] : ['Present today', '—', 'No registers marked yet'],
+        f ? ['Fees collected', moneyShort(f.collected), `${pct(f.collected, f.expected)}% of ${moneyShort(f.expected)}`] : null,
+    ].filter(Boolean);
+    return pageHeader(title, `${SCHOOL ? E(SCHOOL.name) + ' · ' : ''}${d.term ? E(d.term) : 'No term set up yet'}`) +
+        `<div class='kpis'>${kpis.map(k => `<div class='card kpi'><div class='sub'>${k[0]}</div><div class='big'>${k[1]}</div><div class='sub'>${k[2]}</div></div>`).join('')}</div>
+<div class='sov'><div class='stack'>
+${can('reports') ? `<div class='card sbrief'><div class='row' style='justify-content:space-between'><b>Weekly briefing</b>${brief && brief.ai ? pill('Written by AI from your figures', 'n') : ''}</div>${brief ? `<p class='sbrief-t'>${E(brief.text)}</p>` : `<p class='sub'>A short summary of fees, attendance, results and what needs a decision.</p>`}<button class='btn${brief ? '' : ' p'}' data-brief>${brief ? 'Write it again' : 'Write this week’s briefing'}</button></div>` : ''}
+${f ? `<div class='card'><div class='row' style='justify-content:space-between'><b>Fees this term</b><button class='btn sm' data-v='sfees'>Open fees</button></div>
+<div class='sfbar' role='img' aria-label='${pct(f.collected, f.expected)} percent collected'><i style='width:${pct(f.collected, f.expected)}%'></i></div>
+<div class='sline'><span>Collected</span><b>${money(f.collected)}</b></div><div class='sline'><span>Outstanding</span><b>${money(f.outstanding)}</b></div><div class='sline'><span>Last 7 days</span><b>${money(f.this_week)}</b></div><div class='sline'><span>Families paid in full</span><b>${f.paid_in_full} of ${f.invoices}</b></div></div>` : ''}
+${d.spending ? `<div class='card'><b>Spending</b><div class='sline'><span>Approved this month</span><b>${money(d.spending.approved_this_month)}</b></div><div class='sline'><span>Requests waiting</span><b>${d.spending.pending}</b></div></div>` : ''}
+</div><div class='stack'>
+<div class='card'><b>Waiting for you</b>${d.inbox.length ? d.inbox.map(i => `<button class='sinbox' data-v='${i.page.replace(':', '-')}'><span class='sinbox-n'>${i.count}</span><span>${E(i.label)}</span>${icon('right', 16)}</button>`).join('') : `<p class='sub'>Nothing needs you right now.</p>`}</div>
+${d.warnings.length ? `<div class='card'><b>Students who may need attention</b><p class='sub' style='margin:2px 0 8px'>For a person to review. Nothing has been sent to anyone.</p>${d.warnings.map(w => `<div class='swarn'><b>${E(w.name)}</b> <span class='sub'>${E(w.class_name)}</span><div class='sub'>${w.reasons.map(E).join(' · ')}</div></div>`).join('')}</div>` : ''}
+${d.on_leave && d.on_leave.length ? `<div class='card'><b>On leave today</b><p class='sub'>${d.on_leave.map(E).join(', ')}</p></div>` : ''}
+${d.results ? `<div class='card'><b>Results</b><div class='sline'><span>Report cards published</span><b>${d.results.published}</b></div>${d.results.average ? `<div class='sline'><span>School average</span><b>${d.results.average}</b></div>` : ''}</div>` : ''}
+</div></div>`;
+};
+
+const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
+
+document.addEventListener('click', async e => {
+    if (!e.target.closest('[data-brief]')) return;
+    const b = e.target.closest('[data-brief]');
+    b.disabled = true;
+    b.textContent = 'Writing…';
+    const r = await attempt(() => api.post('/api/school/briefing'));
+    if (r) SC.briefing = r;
+    redrawSchool('sdash');
+});

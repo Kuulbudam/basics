@@ -25,6 +25,8 @@ services:
         sync: false
       - key: BASICS_YOUTUBE_API_KEY     # optional: suggested videos per note module
         sync: false
+      - key: BASICS_PAYSTACK_SECRET_KEY # optional: online fee payments (sk_test_... while testing)
+        sync: false
       # ---- fixed settings for Render's free plan
       - key: BASICS_ENV
         value: production

@@ -1,0 +1,105 @@
+// ======================================================================
+// school-staff.js
+// Staff directory: create office and teaching staff accounts, their profile,
+// roles (with an optional class or section scope), salary set-up for payroll,
+// and switching an account off when someone leaves.
+// ======================================================================
+
+pages.sstaff = () => {
+    const list = load('staff', '/api/school/staff', 'sstaff');
+    const roles = load('roles', '/api/school/roles', 'sstaff');
+    const head = pageHeader('Staff', 'Everyone who works at the school, their roles and records.',
+        can('people', 'edit') ? `<button class='btn p' data-snew>${icon('plus', 16)} Add staff</button>` : '');
+    if (!list || !roles) return loading('Staff');
+    if (list.error) return failed('Staff', list);
+    const q = (TAB.staffq || '').toLowerCase();
+    const shown = list.filter(s => !q || (s.name + s.email + s.job_title + s.roles.map(r => r.name).join(' ')).toLowerCase().includes(q));
+    return head + `<div class='sbar'><span class='sub'>${list.filter(s => s.status === 'Active').length} active · ${list.length} in total</span><input class='ssearch' type='search' placeholder='Search staff' value='${E(TAB.staffq || '')}' data-staffq aria-label='Search staff'></div>
+<div class='sstaff'>${shown.map(s => `<button class='card sst' data-sopen='${s.id}'><span class='sst-av'>${E(initialsOf(s.name))}</span><span class='sst-b'><b>${E(s.name)}</b><span class='sub'>${E(s.job_title || (s.account === 'instructor' ? 'Teacher' : s.account === 'admin' ? 'Administrator' : 'Staff'))}</span><span class='sst-r'>${s.account === 'admin' ? pill('Full access', 'n') : s.roles.length ? s.roles.map(r => pill(r.name + (r.scope ? ' · ' + scopeLabel(r.scope) : ''), 'n')).join(' ') : `<span class='sub'>No role yet</span>`}</span></span>${s.status !== 'Active' ? pill('Disabled', 'bad') : ''}</button>`).join('') || empty('No staff match.')}</div>`;
+};
+
+const scopeLabel = s => {
+    if (!s) return '';
+    const [k, v] = s.split(':');
+    if (k === 'section') return v;
+    const c = ((SC.dir || {}).classes || []).find(x => x.id === v);
+    return c ? c.name : 'one class';
+};
+
+function staffForm(s) {
+    const roles = SC.roles || [], dir = SC.dir || {}, mine = s ? s.roles : [], pay = !s || 'basic_salary' in s;
+    const sections = [...new Set((dir.classes || []).map(c => c.section).filter(Boolean))];
+    const scopeOpts = r => `<select name='scope-${r.id}' aria-label='Where ${E(r.name)} applies'><option value=''>Whole school</option>${sections.map(x => `<option value='section:${E(x)}'${r.scope === 'section:' + x ? ' selected' : ''}>${E(x)} section</option>`).join('')}${(dir.classes || []).map(c => `<option value='class:${c.id}'${r.scope === 'class:' + c.id ? ' selected' : ''}>${E(c.name)} only</option>`).join('')}</select>`;
+    const line = (l, kind) => `<div class='sal-l'><input name='${kind}-label' placeholder='${kind === 'allow' ? 'Transport' : 'Pension'}' value='${E(l ? l.label : '')}' aria-label='Label'><input name='${kind}-amount' type='number' step='any' placeholder='Amount ₦' value='${l && l.amount != null ? l.amount : ''}' aria-label='Amount'><input name='${kind}-percent' type='number' step='any' placeholder='or % of basic' value='${l && l.percent != null ? l.percent : ''}' aria-label='Percent of basic salary'></div>`;
+    const f = (k, l, t = 'text', opts) => fieldHtml({ key: k, label: l, type: t, options: opts || [] }, s ? s[k] : '');
+    return `<h2>${s ? E(s.name) : 'Add a staff member'}</h2>${s ? `<p class='sub'>${E(s.email)} · ${s.account === 'instructor' ? 'Teaching account' : s.account === 'admin' ? 'Administrator' : 'Office account'}${s.last_login_at ? ' · last signed in ' + fmtDay(s.last_login_at) : ' · has not signed in yet'}</p>` : `<p class='sub'>They get an email with a temporary password and choose their own when they first sign in.</p>`}
+<form class='sform' data-ssave='${s ? s.id : ''}'><div class='sgrid'>
+${s ? '' : `${fieldHtml({ key: 'name', label: 'Full name', required: true })}${fieldHtml({ key: 'email', label: 'Email', required: true })}<label class='fl'>Account<select name='account'><option value='staff'>Office staff</option><option value='instructor'>Teacher (also teaches classes)</option></select></label>`}
+${f('job_title', 'Job title')}${f('department', 'Department')}${f('staff_no', 'Staff number')}${f('phone', 'Phone')}${f('employment_type', 'Employment', 'select', ['Full-time', 'Part-time', 'Contract', 'Volunteer'])}${f('date_employed', 'Date employed', 'date')}${f('next_of_kin', 'Next of kin')}
+</div>
+${s && s.account === 'admin' ? '' : can('people', 'approve') ? `<h3 class='sfh'>Roles</h3><p class='sub'>Tick each role this person holds. A role can apply to the whole school, one section or one class.</p><div class='srolepick'>${roles.map(r => { const has = mine.find(m => m.id === r.id); return `<label class='srp'><input type='checkbox' name='role-${r.id}' ${has ? 'checked' : ''}><span><b>${E(r.name)}</b><span class='sub'>${Object.keys(r.permissions).length} modules</span></span>${scopeOpts(has || { id: r.id, scope: '' })}</label>`; }).join('') || `<p class='sub'>No roles yet. Create them on the Roles page.</p>`}</div>` : ''}
+${pay && (can('payroll', 'edit') || can('hr', 'edit')) ? `<h3 class='sfh'>Pay</h3><div class='sgrid'>${f('basic_salary', 'Basic monthly salary (₦)', 'number')}${f('bank_name', 'Bank')}${f('bank_account', 'Account number')}</div>
+<div class='sal'><b class='sub'>Allowances</b>${[...(s && s.allowances || []), null, null].slice(0, Math.max(2, (s && s.allowances || []).length + 1)).map(l => line(l, 'allow')).join('')}<b class='sub'>Deductions</b>${[...(s && s.deductions || []), null, null].slice(0, Math.max(2, (s && s.deductions || []).length + 1)).map(l => line(l, 'deduct')).join('')}</div>` : ''}
+<div class='sform-foot'><button class='btn p' type='submit'>${s ? 'Save changes' : 'Create account'}</button>${s && s.id !== ME.id && can('people', 'edit') && s.account !== 'admin' ? `<button class='btn danger' type='button' data-sstatus='${s.id}:${s.status === 'Active' ? 'Disabled' : 'Active'}'>${s.status === 'Active' ? 'Switch off account' : 'Switch account back on'}</button>` : ''}</div></form>`;
+}
+
+function staffBody(form) {
+    const v = formValues(form), body = {};
+    ['name', 'email', 'account', 'job_title', 'department', 'staff_no', 'phone', 'employment_type', 'date_employed', 'next_of_kin', 'basic_salary', 'bank_name', 'bank_account']
+        .forEach(k => { if (k in v) body[k] = v[k]; });
+    if (form.querySelector("[name^='role-']"))
+        body.roles = (SC.roles || []).filter(r => v['role-' + r.id]).map(r => ({ id: r.id, scope: v['scope-' + r.id] || '' }));
+    const lines = kind => [...form.querySelectorAll(`[name='${kind}-label']`)].map((el, i) => ({
+        label: el.value, amount: form.querySelectorAll(`[name='${kind}-amount']`)[i].value, percent: form.querySelectorAll(`[name='${kind}-percent']`)[i].value
+    })).filter(l => l.label.trim()).map(l => l.percent !== '' ? { label: l.label, percent: l.percent } : { label: l.label, amount: l.amount || 0 });
+    if (form.querySelector("[name='allow-label']")) {
+        body.allowances = lines('allow');
+        body.deductions = lines('deduct');
+    }
+    return body;
+}
+
+function shownPassword(r, who) {
+    if (r.emailed) return toast(`Account created. ${who} has been emailed their sign-in details.`);
+    openModal(`<h2>Account created</h2><p>Email isn't set up on the server, so share this temporary password with ${E(who)} yourself. They will choose a new one when they sign in.</p><p class='stemp'>${E(r.temporary_password)}</p><div class='sform-foot'><button class='btn p' data-mclose>Done</button></div>`);
+}
+
+document.addEventListener('click', async e => {
+    const t = e.target;
+    let x;
+    if (t.closest('[data-snew]') || (x = t.closest('[data-sopen]'))) {
+        if (!SC.dir) SC.dir = await attempt(() => api.get('/api/school/directory')) || {};
+        if (!SC.roles) SC.roles = await attempt(() => api.get('/api/school/roles')) || [];
+        openModal(staffForm(x ? (SC.staff || []).find(s => s.id === x.dataset.sopen) : null), true);
+        return;
+    }
+    if (x = t.closest('[data-sstatus]')) {
+        const [id, status] = x.dataset.sstatus.split(':');
+        if (status === 'Disabled' && !confirm('Switch this account off? They will not be able to sign in. Their records stay.')) return;
+        if (await attempt(() => api.put('/api/school/staff/' + id, { status }), { success: status === 'Active' ? 'Account switched back on' : 'Account switched off' })) {
+            closeModal();
+            drop('staff');
+            redrawSchool('sstaff');
+        }
+    }
+});
+
+document.addEventListener('submit', async e => {
+    const f = e.target.closest('[data-ssave]');
+    if (!f) return;
+    e.preventDefault();
+    const id = f.dataset.ssave, body = staffBody(f);
+    const r = await attempt(() => id ? api.put('/api/school/staff/' + id, body) : api.post('/api/school/staff', body), { success: id ? 'Saved' : '' });
+    if (!r) return;
+    closeModal();
+    if (!id) shownPassword(r, body.name);
+    drop('staff', 'roles', 'dir');
+    redrawSchool('sstaff');
+});
+
+document.addEventListener('input', e => {
+    if (!e.target.matches('[data-staffq]')) return;
+    TAB.staffq = e.target.value;
+    clearTimeout(e.target._t);
+    e.target._t = setTimeout(() => { redrawSchool('sstaff'); const s = $('[data-staffq]'); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }, 250);
+});

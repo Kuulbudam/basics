@@ -1,0 +1,211 @@
+/* ======================================================================
+   school.css
+   Shared pieces of the school-office pages: tabs, status pills, tables,
+   modal, forms, empty and loading states. Each page has its own file too.
+   ====================================================================== */
+
+.stabs {
+  display:flex;
+  gap:4px;
+  padding:4px;
+  border-radius:999px;
+  background:var(--s2);
+  width:max-content;
+  max-width:100%;
+  overflow-x:auto;
+  margin:0 0 18px;
+}
+
+.stabs button {
+  border:0;
+  background:none;
+  color:var(--mu);
+  font:inherit;
+  font-weight:600;
+  font-size:13.5px;
+  padding:8px 16px;
+  border-radius:999px;
+  cursor:pointer;
+  white-space:nowrap;
+}
+
+.stabs button[aria-selected="true"] {
+  background:var(--tx);
+  color:var(--pn);
+}
+
+.sp {
+  display:inline-block;
+  font-size:12px;
+  font-weight:650;
+  padding:3px 10px;
+  border-radius:999px;
+  white-space:nowrap;
+  background:var(--s2);
+  color:var(--mu);
+}
+
+.sp-ok { background:color-mix(in srgb,#2fbf71 16%,transparent); color:color-mix(in srgb,#2fbf71 80%,var(--tx)); }
+.sp-wait { background:color-mix(in srgb,#f0a500 18%,transparent); color:color-mix(in srgb,#c98500 85%,var(--tx)); }
+.sp-bad { background:var(--tint); color:var(--cr); }
+
+.sbar {
+  display:flex;
+  gap:12px;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  margin-bottom:14px;
+}
+
+.ssearch {
+  border:1px solid var(--ln);
+  background:var(--pn);
+  color:var(--tx);
+  border-radius:999px;
+  padding:9px 16px;
+  font:inherit;
+  min-width:200px;
+}
+
+.stable {
+  padding:6px 10px;
+  overflow-x:auto;
+}
+
+.stable .tb {
+  width:100%;
+  border-collapse:collapse;
+}
+
+.stable .tb td, .stable .tb th {
+  white-space:nowrap;
+}
+
+.ar { text-align:right; }
+.nr { text-align:right; font-variant-numeric:tabular-nums; }
+
+.btn.sm {
+  padding:6px 12px;
+  font-size:12.5px;
+}
+
+.btn.danger {
+  color:var(--cr);
+  border-color:color-mix(in srgb,var(--cr) 40%,transparent);
+}
+
+.sempty {
+  padding:34px 16px;
+  text-align:center;
+  color:var(--mu);
+  font-size:14px;
+}
+
+.sk { display:grid; gap:12px; padding:22px; }
+.sk-l { height:14px; border-radius:8px; background:var(--s2); animation:skp 1.2s ease-in-out infinite alternate; }
+.sk-l.s { width:40%; }
+@keyframes skp { to { opacity:.45; } }
+
+.kpis {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(170px,1fr));
+  gap:14px;
+  margin-bottom:16px;
+}
+
+.kpi { padding:18px 20px; }
+.kpi .big { font-size:24px; margin-top:4px; }
+.kpi .sub { font-size:12.5px; }
+
+/* ---------- modal ---------- */
+.smodal {
+  position:fixed;
+  inset:0;
+  z-index:90;
+  display:grid;
+  place-items:center;
+  padding:20px;
+  background:rgba(0,0,0,.55);
+  backdrop-filter:blur(6px);
+  animation:smIn .18s ease;
+}
+
+@keyframes smIn { from { opacity:0; } }
+
+.smodal-box {
+  position:relative;
+  width:min(560px,100%);
+  max-height:calc(100vh - 40px);
+  overflow:auto;
+  background:var(--pn);
+  color:var(--tx);
+  border-radius:22px;
+  padding:26px 26px 22px;
+  box-shadow:0 30px 80px rgba(0,0,0,.4);
+}
+
+.smodal-box.wide { width:min(820px,100%); }
+.smodal-box h2 { margin:0 36px 6px 0; font-size:22px; }
+
+.smodal-x {
+  position:absolute;
+  top:14px;
+  right:14px;
+  width:34px;
+  height:34px;
+  border-radius:50%;
+  border:0;
+  background:var(--s2);
+  color:var(--tx);
+  display:grid;
+  place-items:center;
+  cursor:pointer;
+}
+
+.sgrid {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(210px,1fr));
+  gap:0 14px;
+  margin-top:14px;
+}
+
+.sgrid .fw { grid-column:1 / -1; }
+.sform fieldset { border:0; padding:0; margin:0; min-width:0; }
+.sform textarea { min-height:90px; }
+
+.sform-foot {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px;
+  margin-top:8px;
+}
+
+.opt { color:var(--mu); font-size:11.5px; font-weight:400; }
+
+.fl textarea {
+  border:1px solid var(--ln);
+  background:var(--bg);
+  color:var(--tx);
+  border-radius:10px;
+  padding:10px;
+  font:inherit;
+}
+
+.sline {
+  display:flex;
+  justify-content:space-between;
+  gap:12px;
+  padding:9px 0;
+  border-bottom:1px solid var(--ln);
+  font-size:14px;
+}
+
+.sline:last-child { border-bottom:0; }
+
+@media print {
+  aside.side, header, .stabs, .sform-foot, .smodal-x, .noprint, [data-hb], [data-hf] { display:none !important; }
+  .smodal { position:static; background:none; backdrop-filter:none; padding:0; }
+  .smodal-box { box-shadow:none; max-height:none; width:100%; }
+}

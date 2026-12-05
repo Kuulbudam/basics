@@ -1,0 +1,40 @@
+/* Fees, invoices, receipts (sfees) */
+
+.sclick { cursor:pointer; }
+.sclick:hover td { background:var(--s2); }
+.sclick:focus-visible td { outline:2px solid var(--crt); outline-offset:-2px; }
+
+.sfpend { margin-bottom:16px; border:1px solid color-mix(in srgb,#f0a500 35%,transparent); }
+
+.sinv { margin-top:14px; }
+.sinv .dim { opacity:.6; }
+.sline.tot { font-size:15px; }
+
+.srcpt {
+  border:1px dashed var(--ln2,var(--ln));
+  border-radius:16px;
+  padding:22px;
+  margin-top:6px;
+}
+
+.srcpt-s { font-size:18px; }
+
+.srcpt-amt {
+  font-size:34px;
+  font-weight:650;
+  letter-spacing:-.02em;
+  margin:18px 0 10px;
+}
+
+[data-fmsel] {
+  border:1px solid var(--ln);
+  background:var(--bg);
+  color:var(--tx);
+  border-radius:10px;
+  padding:6px 8px;
+  font:inherit;
+  font-size:13px;
+  max-width:340px;
+}
+
+#fstmt { width:100%; margin-top:10px; font-family:ui-monospace,Menlo,monospace; font-size:13px; }
