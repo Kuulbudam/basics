@@ -93,3 +93,12 @@ function renderLanding() {
 <footer class='Lfoot'><span class='logo Llogo'>Basics</span><div><b>Product</b><a href='#n-how'>How it works</a><a href='#n-price'>Pricing</a><a href='#n-faq'>FAQ</a></div><div><b>For schools</b><a href='#n-teach'>Instructors</a><button data-lg>Admins</button><button data-lg>Institution setup</button></div><div><b>Plans</b><button data-lg data-acct='rogue'>Rogue</button><button data-lg>Team</button><button data-lg>Institution</button></div><div><b>Diurnal</b><span>About</span><span>Contact</span></div><div class='Lsoc'><span aria-label='Instagram'><svg viewBox='0 0 24 24'><rect x='3' y='3' width='18' height='18' rx='5'/><circle cx='12' cy='12' r='4'/></svg></span><span aria-label='X'><svg viewBox='0 0 24 24'><path d='M4 4l16 16M20 4L4 20'/></svg></span><span aria-label='Facebook'><svg viewBox='0 0 24 24'><path d='M15 3h-2a4 4 0 0 0-4 4v3H7v4h2v7h4v-7h3l1-4h-4V7a1 1 0 0 1 1-1h2z'/></svg></span></div>
 <div class='Lfb'><span>Legal</span><span>Privacy</span><span>Cookies</span><span>Accessibility</span><span style='margin-left:auto'>© 2026 Diurnal</span></div></footer>`;
 }
+
+// Sign-in and "Get started" buttons: hide the landing page to show the sign-in
+// screen behind it (data-acct also picks the account type in login.js).
+document.addEventListener('click', e => {
+    if (e.target.closest('#land [data-lg]')) {
+        $('#land').style.display = 'none';
+        window.scrollTo(0, 0);
+    }
+});
