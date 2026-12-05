@@ -127,3 +127,22 @@ document.addEventListener('click', e => {
         updateHistoryButtons();
     }
 });
+
+// Hover labels for the collapsed rail, drawn outside the rail so its scrolling never clips them.
+(() => {
+    const tip = document.createElement('div');
+    tip.id = 'railtip';
+    tip.hidden = true;
+    document.body.appendChild(tip);
+    addEventListener('mouseover', e => {
+        const b = sidebarRail && e.target.closest && e.target.closest('#side .nv');
+        if (!b) { tip.hidden = true; return; }
+        const r = b.getBoundingClientRect();
+        tip.textContent = b.getAttribute('aria-label') || '';
+        tip.style.left = r.right + 10 + 'px';
+        tip.style.top = r.top + r.height / 2 + 'px';
+        tip.hidden = !tip.textContent;
+    });
+    $('#side') && $('#side').addEventListener('scroll', () => { tip.hidden = true; }, { passive: true });
+    addEventListener('click', () => { tip.hidden = true; });
+})();
