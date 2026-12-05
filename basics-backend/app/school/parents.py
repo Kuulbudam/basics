@@ -8,7 +8,8 @@ from app.core.db import Conn, Database
 from app.core.errors import forbidden
 from app.school import ai
 from app.school.academics import attendance_rate, student_terms
-from app.school.core import children_of, class_of, naira
+from app.school.institution import is_university
+from app.school.core import children_of, class_of
 from app.school.money import _invoice_out, online_ready
 
 
@@ -32,9 +33,19 @@ def home(db: Database, ctx: Ctx) -> dict:
     with db.reader() as c:
         kids = [_child(c, ctx, k) for k in children_of(c, ctx)]
         school = c.scalar("SELECT name FROM organizations WHERE id = ?", (ctx.org_id,))
+        uni = is_university(c, ctx.org_id)
     for k in kids:
-        k["report_terms"] = student_terms(db, ctx, k["id"])
-    return {"school": school, "children": kids, "online_payment": online_ready(db, ctx.org_id)}
+        if uni:
+            from app.school.university import my_academics
+            a = my_academics(db, ctx, k["id"])
+            k["academics"] = {"cgpa": a["cgpa"], "standing": a["standing"], "degree_class": a["degree_class"],
+                              "carryovers": len(a["carryovers"]), "level": a["student"]["level"],
+                              "department": a["student"]["department"], "last_gpa": (a["terms"][-1]["gpa"] if a["terms"] else None)}
+            k["report_terms"] = []
+        else:
+            k["report_terms"] = student_terms(db, ctx, k["id"])
+    return {"school": school, "children": kids, "online_payment": online_ready(db, ctx.org_id),
+            "institution": "university" if uni else "secondary"}
 
 
 def ask(db: Database, ctx: Ctx, question: str) -> dict:
@@ -49,13 +60,22 @@ def ask(db: Database, ctx: Ctx, question: str) -> dict:
                      + (f"Attendance {k['attendance']['rate']}% over {k['attendance']['days']} school days "
                         f"({k['attendance']['absent']} absent). " if k["attendance"]["rate"] is not None else "No attendance marked yet. ")
                      + f"Basics: {k['basics']['mastered']} concepts mastered, {k['basics']['started']} started. "
-                     + (f"Published report cards: {', '.join(t['label'] for t in k['report_terms'])}." if k["report_terms"]
+                     + (_uni_fact(k["academics"]) if k.get("academics") else
+                        f"Published report cards: {', '.join(t['label'] for t in k['report_terms'])}." if k["report_terms"]
                         else "No report card published yet."))
     fallback = _rule_answer(q, data)
     prompt = (f"A parent asks: \"{q}\"\nAnswer in 2 to 4 sentences using only these facts. If the facts do not answer it, "
               f"say so and suggest contacting the school office.\nFacts:\n- " + "\n- ".join(facts or ["No children are linked to this account."]))
     text, by_ai = ai.write(db, ctx, "parent_answer", prompt, fallback, 300)
     return {"answer": text, "ai": by_ai}
+
+
+def _uni_fact(a: dict) -> str:
+    if a["cgpa"] is None:
+        return "No semester results have been released by Senate yet."
+    return (f"{a['level']} level, {a['department']}. CGPA {a['cgpa']:.2f} ({a['degree_class'] or 'no class yet'}), "
+            f"last semester GPA {a['last_gpa'] if a['last_gpa'] is not None else 'not out'}, {a['standing']}, "
+            f"{a['carryovers']} outstanding carryover course(s).")
 
 
 def _rule_answer(q: str, data: dict) -> str:
@@ -71,8 +91,11 @@ def _rule_answer(q: str, data: dict) -> str:
             out.append(f"{k['name']} was present {a['rate']}% of {a['days']} marked days ({a['absent']} absent)." if a["rate"] is not None
                        else f"No attendance has been marked for {k['name']} yet.")
         elif any(w in words for w in ("result", "report", "grade", "score", "exam")):
-            out.append(f"{k['name']} has report cards for {', '.join(t['label'] for t in k['report_terms'])}; open Results to read them."
-                       if k["report_terms"] else f"{k['name']}'s report card has not been published yet.")
+            if k.get("academics"):
+                out.append(f"{k['name']}: " + _uni_fact(k["academics"]))
+            else:
+                out.append(f"{k['name']} has report cards for {', '.join(t['label'] for t in k['report_terms'])}; open Results to read them."
+                           if k["report_terms"] else f"{k['name']}'s report card has not been published yet.")
         else:
             out.append(f"{k['name']}: balance ₦{(inv or {}).get('balance', 0):,.2f}, attendance "
                        f"{k['attendance']['rate'] if k['attendance']['rate'] is not None else '—'}%, "

@@ -721,4 +721,118 @@ MIGRATIONS: list[tuple[str, list]] = [
             "CREATE INDEX ix_audit_org_time ON audit_log(organization_id, created_at)",
         ],
     ),
+    (
+        "0006_university",
+        [
+            # A school is either a secondary school or a university; the type
+            # lives in organizations.settings_json ("institution"). University
+            # students are grouped by department and level ("CSC 200L"), using
+            # the same school_classes table, with the faculty in `section`.
+            "ALTER TABLE school_classes ADD COLUMN department TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE school_classes ADD COLUMN level TEXT NOT NULL DEFAULT ''",
+            """CREATE TABLE departments (
+                id TEXT PRIMARY KEY,
+                organization_id TEXT NOT NULL REFERENCES organizations(id),
+                name TEXT NOT NULL,
+                code TEXT NOT NULL DEFAULT '',
+                faculty TEXT NOT NULL DEFAULT '',
+                programme TEXT NOT NULL DEFAULT '',
+                duration_years INTEGER NOT NULL DEFAULT 4,
+                created_at TEXT NOT NULL,
+                UNIQUE (organization_id, name)
+            )""",
+            # Matric number, department and level stay on users (they predate
+            # the school system); the rest of a student's academic record is here.
+            """CREATE TABLE student_profiles (
+                user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                organization_id TEXT NOT NULL REFERENCES organizations(id),
+                programme TEXT NOT NULL DEFAULT '',
+                entry_session TEXT NOT NULL DEFAULT '',
+                entry_mode TEXT NOT NULL DEFAULT '',
+                academic_status TEXT NOT NULL DEFAULT 'Active',
+                adviser_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+                updated_at TEXT NOT NULL
+            )""",
+            # "courses" already holds Basics learning courses; these are the
+            # registrable, credit-bearing ones (CSC 201, 3 units).
+            """CREATE TABLE academic_courses (
+                id TEXT PRIMARY KEY,
+                organization_id TEXT NOT NULL REFERENCES organizations(id),
+                code TEXT NOT NULL,
+                title TEXT NOT NULL,
+                units INTEGER NOT NULL DEFAULT 3,
+                department TEXT NOT NULL DEFAULT '',
+                level TEXT NOT NULL DEFAULT '',
+                semester TEXT NOT NULL DEFAULT 'First',
+                kind TEXT NOT NULL DEFAULT 'Core',
+                lecturer_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+                created_at TEXT NOT NULL,
+                UNIQUE (organization_id, code),
+                CHECK (units >= 0 AND units <= 30),
+                CHECK (semester IN ('First', 'Second', 'Both')),
+                CHECK (kind IN ('Core', 'Elective', 'Required'))
+            )""",
+            "CREATE INDEX ix_academic_courses_dept ON academic_courses(organization_id, department, level)",
+            """CREATE TABLE course_registrations (
+                id TEXT PRIMARY KEY,
+                organization_id TEXT NOT NULL REFERENCES organizations(id),
+                term_id TEXT NOT NULL REFERENCES terms(id) ON DELETE CASCADE,
+                student_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                course_id TEXT NOT NULL REFERENCES academic_courses(id) ON DELETE CASCADE,
+                carryover INTEGER NOT NULL DEFAULT 0,
+                status TEXT NOT NULL DEFAULT 'pending',
+                decided_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+                note TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                UNIQUE (term_id, student_id, course_id),
+                CHECK (status IN ('pending', 'approved', 'rejected'))
+            )""",
+            "CREATE INDEX ix_course_reg_course ON course_registrations(term_id, course_id)",
+            "CREATE INDEX ix_course_reg_student ON course_registrations(student_id)",
+            # One result sheet per course per semester moves through
+            # draft -> submitted -> department -> faculty -> senate (released).
+            """CREATE TABLE result_sheets (
+                id TEXT PRIMARY KEY,
+                organization_id TEXT NOT NULL REFERENCES organizations(id),
+                term_id TEXT NOT NULL REFERENCES terms(id) ON DELETE CASCADE,
+                course_id TEXT NOT NULL REFERENCES academic_courses(id) ON DELETE CASCADE,
+                stage TEXT NOT NULL DEFAULT 'draft',
+                history_json TEXT NOT NULL DEFAULT '[]',
+                updated_at TEXT NOT NULL,
+                UNIQUE (term_id, course_id),
+                CHECK (stage IN ('draft', 'submitted', 'department', 'faculty', 'senate'))
+            )""",
+            """CREATE TABLE course_results (
+                id TEXT PRIMARY KEY,
+                organization_id TEXT NOT NULL REFERENCES organizations(id),
+                term_id TEXT NOT NULL REFERENCES terms(id) ON DELETE CASCADE,
+                course_id TEXT NOT NULL REFERENCES academic_courses(id) ON DELETE CASCADE,
+                student_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                ca_score REAL,
+                exam_score REAL,
+                total REAL,
+                grade TEXT NOT NULL DEFAULT '',
+                grade_point REAL NOT NULL DEFAULT 0,
+                units INTEGER NOT NULL DEFAULT 0,
+                entered_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+                updated_at TEXT NOT NULL,
+                UNIQUE (term_id, course_id, student_id)
+            )""",
+            "CREATE INDEX ix_course_results_student ON course_results(student_id)",
+            """CREATE TABLE course_attendance (
+                id TEXT PRIMARY KEY,
+                organization_id TEXT NOT NULL REFERENCES organizations(id),
+                term_id TEXT NOT NULL REFERENCES terms(id) ON DELETE CASCADE,
+                course_id TEXT NOT NULL REFERENCES academic_courses(id) ON DELETE CASCADE,
+                student_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                day TEXT NOT NULL,
+                status TEXT NOT NULL,
+                marked_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+                created_at TEXT NOT NULL,
+                UNIQUE (course_id, student_id, day),
+                CHECK (status IN ('present', 'absent', 'late', 'excused'))
+            )""",
+            "CREATE INDEX ix_course_attendance ON course_attendance(term_id, course_id)",
+        ],
+    ),
 ]

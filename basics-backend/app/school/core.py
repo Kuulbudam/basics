@@ -11,6 +11,7 @@ from app.core.db import Conn, Database, clean_email, dumps, iso, loads, new_id
 from app.core.errors import bad_request, conflict, forbidden, not_found
 from app.core.mailer import send_email
 from app.services.auth import audit, insert_user
+from app.school import institution as I
 from app.school import permissions as P
 
 logger = logging.getLogger("basics.school")
@@ -58,13 +59,25 @@ def org_of(ctx: Ctx) -> str:
 
 # ---------------------------------------------------------------- roles
 
-def role_templates() -> dict:
+def role_templates(db: Database, ctx: Ctx) -> dict:
+    org_id = require_school(ctx)
+    with db.reader() as c:
+        kind = I.kind_of(c, org_id)
+        scopes = {"faculties": sorted({r["faculty"] for r in c.query(
+                      "SELECT faculty FROM departments WHERE organization_id = ? AND faculty <> ''", (org_id,))}),
+                  "departments": [r["name"] for r in c.query(
+                      "SELECT name FROM departments WHERE organization_id = ? ORDER BY name", (org_id,))],
+                  "sections": sorted({r["section"] for r in c.query(
+                      "SELECT section FROM school_classes WHERE organization_id = ? AND section <> ''", (org_id,))})}
     return {
+        "institution": kind,
         "modules": [
             {"key": k, "label": v[0], "group": v[1], "description": v[2], "sensitive": v[3]}
-            for k, v in P.MODULES.items()
+            for k, v in P.modules_for(kind).items()
         ],
-        "templates": {name: perms for name, perms in P.TEMPLATES.items()},
+        "templates": dict(P.templates_for(kind)),
+        "scope_hints": P.UNIVERSITY_SCOPES if kind == "university" else P.SECONDARY_SCOPES,
+        "scopes": scopes,
         "levels": P.LEVEL_NAMES,
     }
 
@@ -92,10 +105,11 @@ def save_role(db: Database, ctx: Ctx, role_id: str | None, *, name: str, descrip
     name = text(name, 80)
     if not name:
         raise bad_request("Give the role a name.")
-    if template and template not in P.TEMPLATES:
-        template = ""
-    perms = P.clean_permissions(permissions if permissions is not None else P.TEMPLATES.get(template, {}))
     with db.tx() as c:
+        templates = P.templates_for(I.kind_of(c, org_id))
+        if template and template not in templates:
+            template = ""
+        perms = P.clean_permissions(permissions if permissions is not None else templates.get(template, {}))
         P.need(c, ctx, "people", P.APPROVE)
         clash = c.one("SELECT id FROM school_roles WHERE organization_id = ? AND lower(name) = lower(?)",
                       (org_id, name))
@@ -182,11 +196,17 @@ def _set_roles(c: Conn, org_id: str, user_id: str, roles: list) -> None:
             continue
         if not c.one("SELECT id FROM school_roles WHERE id = ? AND organization_id = ?", (role_id, org_id)):
             raise bad_request("One of the roles does not exist.")
-        if scope and not scope.startswith(("section:", "class:")):
-            raise bad_request("A scope is 'section:<name>' or 'class:<id>'.")
+        if scope and not scope.startswith(("section:", "class:", "faculty:", "department:")):
+            raise bad_request("A scope is a section, class, faculty or department.")
         if scope.startswith("class:") and not c.one(
                 "SELECT id FROM school_classes WHERE id = ? AND organization_id = ?", (scope[6:], org_id)):
             raise bad_request("That class does not exist.")
+        if scope.startswith("department:") and not c.one(
+                "SELECT id FROM departments WHERE organization_id = ? AND name = ?", (org_id, scope[11:])):
+            raise bad_request("That department does not exist. Add it on the Courses page first.")
+        if scope.startswith("faculty:") and not c.one(
+                "SELECT id FROM departments WHERE organization_id = ? AND faculty = ?", (org_id, scope[8:])):
+            raise bad_request("No department belongs to that faculty yet.")
         seen.add(role_id)
         c.execute("INSERT INTO staff_roles (user_id, role_id, scope) VALUES (?, ?, ?)", (user_id, role_id, scope))
 
@@ -314,17 +334,26 @@ def list_classes(db: Database, ctx: Ctx) -> list[dict]:
                          "ON k.id = cs.class_id WHERE k.organization_id = ?", (org_id,)):
             members.setdefault(r["class_id"], []).append(r["student_id"])
     return [{"id": r["id"], "name": r["name"], "section": r["section"], "form_teacher_id": r["form_teacher_id"],
-             "form_teacher": r["form_teacher"] or "", "size": r["size"], "students": members.get(r["id"], [])}
+             "form_teacher": r["form_teacher"] or "", "size": r["size"], "students": members.get(r["id"], []),
+             "department": r["department"], "level": r["level"]}
             for r in rows]
 
 
 def save_class(db: Database, ctx: Ctx, class_id: str | None, data: dict) -> dict:
     org_id = org_of(ctx)
     name, section = text(data.get("name"), 40), text(data.get("section"), 40)
-    if not name:
-        raise bad_request("Give the class a name, for example JSS 1A.")
+    department, level = text(data.get("department"), 80), level_of(data.get("level"))
     with db.tx() as c:
         P.need(c, ctx, "students", P.EDIT)
+        if department:
+            dept = c.one("SELECT * FROM departments WHERE organization_id = ? AND name = ?", (org_id, department))
+            if not dept:
+                raise bad_request("That department does not exist.")
+            section = dept["faculty"]
+            name = name or group_name(dept, level)
+        if not name:
+            raise bad_request(f"Give the {I.word(c, org_id, 'class')} a name, for example "
+                              f"{'CSC 200L' if I.is_university(c, org_id) else 'JSS 1A'}.")
         teacher = data.get("form_teacher_id") or None
         if teacher and not c.one("SELECT id FROM users WHERE id = ? AND organization_id = ? AND role IN ('instructor', 'staff', 'admin')",
                                  (teacher, org_id)):
@@ -335,12 +364,12 @@ def save_class(db: Database, ctx: Ctx, class_id: str | None, data: dict) -> dict
         if class_id:
             if not c.one("SELECT id FROM school_classes WHERE id = ? AND organization_id = ?", (class_id, org_id)):
                 raise not_found("That class was not found.")
-            c.execute("UPDATE school_classes SET name = ?, section = ?, form_teacher_id = ? WHERE id = ?",
-                      (name, section, teacher, class_id))
+            c.execute("UPDATE school_classes SET name = ?, section = ?, form_teacher_id = ?, department = ?, level = ? WHERE id = ?",
+                      (name, section, teacher, department, level, class_id))
         else:
             class_id = new_id()
-            c.execute("INSERT INTO school_classes (id, organization_id, name, section, form_teacher_id, created_at) "
-                      "VALUES (?, ?, ?, ?, ?, ?)", (class_id, org_id, name, section, teacher, iso()))
+            c.execute("INSERT INTO school_classes (id, organization_id, name, section, form_teacher_id, department, level, created_at) "
+                      "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (class_id, org_id, name, section, teacher, department, level, iso()))
         if "students" in data:
             ids = [s for s in dict.fromkeys(data.get("students") or []) if s]
             if ids:
@@ -372,6 +401,38 @@ def delete_class(db: Database, ctx: Ctx, class_id: str) -> None:
         audit(c, org_id, ctx.user_id, "class_deleted", row["name"])
 
 
+def level_of(value) -> str:
+    """'200', '200L', '200 Level' -> '200'. Anything else is kept as typed."""
+    raw = text(value, 20)
+    digits = "".join(ch for ch in raw if ch.isdigit())
+    return digits if digits and len(digits) <= 3 and raw.upper().replace(" ", "").rstrip("LEVEL").rstrip("L") == digits else raw
+
+
+def group_name(dept: dict, level: str) -> str:
+    return f"{dept['code'] or dept['name']} {level}L" if level.isdigit() else f"{dept['code'] or dept['name']} {level}".strip()
+
+
+def ensure_group(c: Conn, org_id: str, department: str, level: str) -> str | None:
+    """The level group (class) for a department and level, created if needed."""
+    if not department or not level:
+        return None
+    dept = c.one("SELECT * FROM departments WHERE organization_id = ? AND name = ?", (org_id, department))
+    if not dept:
+        return None
+    row = c.one("SELECT id FROM school_classes WHERE organization_id = ? AND department = ? AND level = ?",
+                (org_id, department, level))
+    if row:
+        return row["id"]
+    name, n = group_name(dept, level), 1
+    while c.one("SELECT id FROM school_classes WHERE organization_id = ? AND lower(name) = lower(?)", (org_id, name)):
+        n += 1
+        name = f"{group_name(dept, level)} ({n})"
+    class_id = new_id()
+    c.execute("INSERT INTO school_classes (id, organization_id, name, section, department, level, created_at) "
+              "VALUES (?, ?, ?, ?, ?, ?, ?)", (class_id, org_id, name, dept["faculty"], department, level, iso()))
+    return class_id
+
+
 def class_of(c: Conn, student_id: str) -> dict | None:
     return c.one("SELECT k.id, k.name, k.section FROM class_students cs JOIN school_classes k ON k.id = cs.class_id "
                  "WHERE cs.student_id = ?", (student_id,))
@@ -387,22 +448,29 @@ def list_terms(db: Database, ctx: Ctx) -> list[dict]:
             for r in rows]
 
 
+def semester_of(term: dict) -> str:
+    """'First Semester' -> 'First', 'Second semester' -> 'Second'."""
+    name = (term.get("name") or "").lower()
+    return "Second" if name.startswith(("second", "2nd")) else "First"
+
+
 def save_term(db: Database, ctx: Ctx, term_id: str | None, data: dict) -> dict:
     org_id = org_of(ctx)
     session, name = text(data.get("session"), 20), text(data.get("name"), 30)
-    if not session or not name:
-        raise bad_request("A term needs a session (2026/2027) and a name (First term).")
     with db.tx() as c:
+        if not session or not name:
+            example = "First Semester" if I.is_university(c, org_id) else "First term"
+            raise bad_request(f"A {I.word(c, org_id, 'term')} needs a session (2026/2027) and a name ({example}).")
         if not (P.has(c, ctx, "fees", P.EDIT) or P.has(c, ctx, "results", P.EDIT) or P.has(c, ctx, "students", P.EDIT)):
-            raise forbidden("Your role cannot change terms.")
+            raise forbidden(f"Your role cannot change {I.word(c, org_id, 'terms')}.")
         if term_id:
             if not c.one("SELECT id FROM terms WHERE id = ? AND organization_id = ?", (term_id, org_id)):
-                raise not_found("That term was not found.")
+                raise not_found(f"That {I.word(c, org_id, 'term')} was not found.")
             c.execute("UPDATE terms SET session = ?, name = ?, starts_on = ?, ends_on = ? WHERE id = ?",
                       (session, name, text(data.get("starts_on"), 10), text(data.get("ends_on"), 10), term_id))
         else:
             if c.one("SELECT id FROM terms WHERE organization_id = ? AND session = ? AND name = ?", (org_id, session, name)):
-                raise conflict("That term already exists.")
+                raise conflict(f"That {I.word(c, org_id, 'term')} already exists.")
             term_id = new_id()
             c.execute("INSERT INTO terms (id, organization_id, session, name, starts_on, ends_on, created_at) "
                       "VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -420,6 +488,8 @@ def current_term(c: Conn, org_id: str, term_id: str | None = None) -> dict:
     else:
         row = c.one("SELECT * FROM terms WHERE organization_id = ? AND is_current = 1", (org_id,))
     if not row:
+        if I.is_university(c, org_id):
+            raise bad_request("Set up a semester first (session and semester, on the Students page).")
         raise bad_request("Set up a term first (session and term name).")
     return row
 
@@ -431,18 +501,110 @@ def list_students(db: Database, ctx: Ctx) -> list[dict]:
     with db.reader() as c:
         P.need(c, ctx, "students")
         allowed = P.students_in_scope(c, ctx, "students")
-        rows = c.query("SELECT u.id, u.name, u.email, u.matric, u.level, u.department, u.status, k.id AS class_id, k.name AS class_name "
+        rows = c.query("SELECT u.id, u.name, u.email, u.matric, u.level, u.department, u.status, k.id AS class_id, k.name AS class_name, "
+                       "p.programme, p.entry_session, p.entry_mode, p.academic_status, p.adviser_id, d.faculty "
                        "FROM users u LEFT JOIN class_students cs ON cs.student_id = u.id "
                        "LEFT JOIN school_classes k ON k.id = cs.class_id "
+                       "LEFT JOIN student_profiles p ON p.user_id = u.id "
+                       "LEFT JOIN departments d ON d.organization_id = u.organization_id AND d.name = u.department "
                        "WHERE u.organization_id = ? AND u.role = 'student' ORDER BY k.name, u.name", (org_id,))
         parents: dict[str, list[dict]] = {}
         for g in c.query("SELECT g.student_id, g.relation, g.phone, u.id, u.name, u.email FROM guardians g "
                          "JOIN users u ON u.id = g.parent_id WHERE g.organization_id = ?", (org_id,)):
             parents.setdefault(g["student_id"], []).append(
                 {"id": g["id"], "name": g["name"], "email": g["email"], "relation": g["relation"], "phone": g["phone"]})
-    return [{**r, "matric": r["matric"] or "", "level": r["level"] or "", "class_name": r["class_name"] or "",
-             "parents": parents.get(r["id"], [])}
+    return [{**r, "matric": r["matric"] or "", "level": r["level"] or "", "department": r["department"] or "",
+             "class_name": r["class_name"] or "", "programme": r["programme"] or "", "faculty": r["faculty"] or "",
+             "entry_session": r["entry_session"] or "", "entry_mode": r["entry_mode"] or "",
+             "academic_status": r["academic_status"] or "Active", "parents": parents.get(r["id"], [])}
             for r in rows if allowed is None or r["id"] in allowed]
+
+
+ACADEMIC_STATUSES = ("Active", "Probation", "Suspended studies", "Deferred", "Withdrawn", "Rusticated", "Graduated")
+ENTRY_MODES = ("UTME", "Direct Entry", "Transfer", "Pre-degree", "Postgraduate")
+
+
+def save_student_profile(db: Database, ctx: Ctx, student_id: str, data: dict) -> dict:
+    """Matric number, department, level and the academic record fields. At a
+    university the student is placed in their department-and-level group."""
+    org_id = org_of(ctx)
+    with db.tx() as c:
+        P.need(c, ctx, "students", P.EDIT)
+        if c.one("SELECT 1 AS x FROM class_students WHERE student_id = ?", (student_id,)):
+            P.check_student(c, ctx, "students", student_id, P.EDIT)   # a student with no group yet: anyone who edits students
+        user = c.one("SELECT * FROM users WHERE id = ? AND organization_id = ? AND role = 'student'", (student_id, org_id))
+        if not user:
+            raise not_found("That student was not found.")
+        matric = text(data.get("matric", user["matric"] or ""), 40)
+        if matric and c.one("SELECT id FROM users WHERE organization_id = ? AND matric = ? AND id <> ?", (org_id, matric, student_id)):
+            raise conflict(f"Another student already has {I.word(c, org_id, 'matric').rstrip('.')} {matric}.")
+        department = text(data.get("department", user["department"] or ""), 80)
+        level = level_of(data.get("level", user["level"] or ""))
+        uni = I.is_university(c, org_id)
+        if uni and department and not c.one("SELECT id FROM departments WHERE organization_id = ? AND name = ?", (org_id, department)):
+            raise bad_request("That department does not exist. Add it on the Courses page first.")
+        c.execute("UPDATE users SET matric = ?, department = ?, level = ? WHERE id = ?",
+                  (matric or None, department or None, level or None, student_id))
+        current = c.one("SELECT * FROM student_profiles WHERE user_id = ?", (student_id,)) or {}
+        status = data.get("academic_status", current.get("academic_status") or "Active")
+        if status not in ACADEMIC_STATUSES:
+            raise bad_request("Choose one of the academic statuses.")
+        mode = text(data.get("entry_mode", current.get("entry_mode", "")), 30)
+        adviser = data.get("adviser_id", current.get("adviser_id")) or None
+        if adviser and not c.one("SELECT id FROM users WHERE id = ? AND organization_id = ? AND role IN ('staff', 'instructor', 'admin')",
+                                 (adviser, org_id)):
+            raise bad_request("The adviser must be a staff member.")
+        values = (text(data.get("programme", current.get("programme", "")), 120),
+                  text(data.get("entry_session", current.get("entry_session", "")), 20), mode, status, adviser, iso())
+        if current:
+            c.execute("UPDATE student_profiles SET programme = ?, entry_session = ?, entry_mode = ?, academic_status = ?, "
+                      "adviser_id = ?, updated_at = ? WHERE user_id = ?", (*values, student_id))
+        else:
+            c.execute("INSERT INTO student_profiles (programme, entry_session, entry_mode, academic_status, adviser_id, updated_at, "
+                      "user_id, organization_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (*values, student_id, org_id))
+        if uni:
+            group = ensure_group(c, org_id, department, level)
+            if group:
+                c.execute("DELETE FROM class_students WHERE student_id = ?", (student_id,))
+                c.execute("INSERT INTO class_students (class_id, student_id) VALUES (?, ?)", (group, student_id))
+        audit(c, org_id, ctx.user_id, "student_profile_saved", f"{user['name']}: {', '.join(sorted(data))}")
+    return next(s for s in list_students(db, ctx) if s["id"] == student_id)
+
+
+def promote_students(db: Database, ctx: Ctx, *, dry_run: bool = True) -> dict:
+    """End of session at a university: every active student moves up 100
+    levels and into the matching level group. Final-year students (by the
+    department's programme length) stay and are listed for graduation."""
+    org_id = org_of(ctx)
+    with db.tx() as c:
+        P.need(c, ctx, "students", P.APPROVE)
+        if not I.is_university(c, org_id):
+            raise bad_request("Promotion by level is for universities. Move secondary students between classes instead.")
+        durations = {r["name"]: r["duration_years"] for r in c.query("SELECT name, duration_years FROM departments WHERE organization_id = ?", (org_id,))}
+        rows = c.query("SELECT u.id, u.name, u.department, u.level, COALESCE(p.academic_status, 'Active') AS st FROM users u "
+                       "LEFT JOIN student_profiles p ON p.user_id = u.id WHERE u.organization_id = ? AND u.role = 'student' "
+                       "AND u.status = 'Active'", (org_id,))
+        moved, final, skipped = [], [], []
+        for r in rows:
+            level = level_of(r["level"] or "")
+            if r["st"] not in ("Active", "Probation") or not level.isdigit() or not r["department"]:
+                skipped.append(r["name"])
+                continue
+            top = 100 * int(durations.get(r["department"], 4) or 4)
+            if int(level) >= top:
+                final.append(r["name"])
+                continue
+            moved.append(r["name"])
+            if not dry_run:
+                new = str(int(level) + 100)
+                c.execute("UPDATE users SET level = ? WHERE id = ?", (new, r["id"]))
+                group = ensure_group(c, org_id, r["department"], new)
+                if group:
+                    c.execute("DELETE FROM class_students WHERE student_id = ?", (r["id"],))
+                    c.execute("INSERT INTO class_students (class_id, student_id) VALUES (?, ?)", (group, r["id"]))
+        if not dry_run:
+            audit(c, org_id, ctx.user_id, "students_promoted", f"{len(moved)} moved up a level")
+    return {"moved": len(moved), "final_year": final, "skipped": len(skipped), "done": not dry_run}
 
 
 def create_parent(db: Database, ctx: Ctx, data: dict) -> dict:
@@ -565,5 +727,10 @@ def directory(db: Database, ctx: Ctx) -> dict:
         students = c.query("SELECT u.id, u.name, k.id AS class_id, k.name AS class_name FROM users u "
                            "LEFT JOIN class_students cs ON cs.student_id = u.id LEFT JOIN school_classes k ON k.id = cs.class_id "
                            "WHERE u.organization_id = ? AND u.role = 'student' AND u.status = 'Active' ORDER BY u.name", (org_id,))
-        classes = c.query("SELECT id, name, section FROM school_classes WHERE organization_id = ? ORDER BY section, name", (org_id,))
-    return {"staff": staff, "students": [{**s, "class_name": s["class_name"] or ""} for s in students], "classes": classes}
+        classes = c.query("SELECT id, name, section, department, level FROM school_classes WHERE organization_id = ? "
+                          "ORDER BY section, name", (org_id,))
+        departments = c.query("SELECT name, code, faculty FROM departments WHERE organization_id = ? ORDER BY faculty, name", (org_id,))
+        courses = c.query("SELECT code AS id, code, title, department, level, semester FROM academic_courses "
+                          "WHERE organization_id = ? ORDER BY code", (org_id,))
+    return {"courses": courses, "staff": staff, "students": [{**s, "class_name": s["class_name"] or ""} for s in students], "classes": classes,
+            "departments": departments, "faculties": sorted({d["faculty"] for d in departments if d["faculty"]})}

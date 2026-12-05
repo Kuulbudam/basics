@@ -1,6 +1,7 @@
 """School administration API: roles, staff, parents, classes, terms, fees,
 payments, expenses, payroll, attendance, results, records modules, the school
-overview and the parent portal. Every call checks the caller's module
+overview and the parent portal, and for universities (/school/uni/...)
+departments, courses, registration, result approval and transcripts. Every call checks the caller's module
 permissions (app/school/permissions.py), never their role's name."""
 
 from fastapi import APIRouter, Body, Depends, Header, Request
@@ -10,7 +11,7 @@ from app.core import ratelimit
 from app.core.context import Ctx
 from app.core.db import get_db
 from app.core.deps import require_user
-from app.school import academics, core, money, overview, parents, records
+from app.school import academics, core, institution, money, overview, parents, records, university
 
 router = APIRouter(prefix="/school", tags=["School administration"])
 J = Body(default_factory=dict)
@@ -24,7 +25,7 @@ def access(ctx: Ctx = Depends(require_user)):
 
 @router.get("/roles/templates")
 def role_templates(ctx: Ctx = Depends(require_user)):
-    return core.role_templates()
+    return core.role_templates(get_db(), ctx)
 
 
 @router.get("/roles")
@@ -84,6 +85,26 @@ def audit_log(q: str = "", ctx: Ctx = Depends(require_user)):
 @router.get("/students")
 def list_students(ctx: Ctx = Depends(require_user)):
     return core.list_students(get_db(), ctx)
+
+
+@router.put("/students/{student_id}/profile")
+def save_student_profile(student_id: str, body: dict = J, ctx: Ctx = Depends(require_user)):
+    return core.save_student_profile(get_db(), ctx, student_id, body)
+
+
+@router.post("/students/promote")
+def promote_students(body: dict = J, ctx: Ctx = Depends(require_user)):
+    return core.promote_students(get_db(), ctx, dry_run=not body.get("confirm"))
+
+
+@router.get("/settings")
+def school_settings(ctx: Ctx = Depends(require_user)):
+    return institution.get_settings(get_db(), ctx)
+
+
+@router.put("/settings")
+def save_school_settings(body: dict = J, ctx: Ctx = Depends(require_user)):
+    return institution.save_settings(get_db(), ctx, body)
 
 
 @router.post("/parents")
@@ -409,3 +430,118 @@ def parent_ask(body: dict = J, ctx: Ctx = Depends(require_user)):
     db = get_db()
     ratelimit.hit(db, f"ask:user:{ctx.user_id}", 30, 3600, "You have asked many questions this hour. Try again later.")
     return parents.ask(db, ctx, body.get("question", ""))
+
+
+# ---------------------------------------------------------------- universities
+@router.get("/uni/departments")
+def departments(ctx: Ctx = Depends(require_user)):
+    return university.list_departments(get_db(), ctx)
+
+
+@router.post("/uni/departments")
+def create_department(body: dict = J, ctx: Ctx = Depends(require_user)):
+    return university.save_department(get_db(), ctx, None, body)
+
+
+@router.put("/uni/departments/{dept_id}")
+def update_department(dept_id: str, body: dict = J, ctx: Ctx = Depends(require_user)):
+    return university.save_department(get_db(), ctx, dept_id, body)
+
+
+@router.delete("/uni/departments/{dept_id}")
+def delete_department(dept_id: str, ctx: Ctx = Depends(require_user)):
+    university.delete_department(get_db(), ctx, dept_id)
+    return {"ok": True}
+
+
+@router.get("/uni/courses")
+def courses(department: str = "", level: str = "", semester: str = "", term_id: str | None = None,
+            ctx: Ctx = Depends(require_user)):
+    return university.list_courses(get_db(), ctx, department=department, level=level, semester=semester, term_id=term_id)
+
+
+@router.post("/uni/courses")
+def create_course(body: dict = J, ctx: Ctx = Depends(require_user)):
+    return university.save_course(get_db(), ctx, None, body)
+
+
+@router.put("/uni/courses/{course_id}")
+def update_course(course_id: str, body: dict = J, ctx: Ctx = Depends(require_user)):
+    return university.save_course(get_db(), ctx, course_id, body)
+
+
+@router.delete("/uni/courses/{course_id}")
+def delete_course(course_id: str, ctx: Ctx = Depends(require_user)):
+    university.delete_course(get_db(), ctx, course_id)
+    return {"ok": True}
+
+
+@router.get("/uni/registration")
+def registration(student_id: str | None = None, term_id: str | None = None, ctx: Ctx = Depends(require_user)):
+    return university.registration(get_db(), ctx, student_id, term_id)
+
+
+@router.post("/uni/registration")
+def save_registration(body: dict = J, ctx: Ctx = Depends(require_user)):
+    return university.save_registration(get_db(), ctx, body.get("student_id"), body.get("course_ids") or [], body.get("term_id"))
+
+
+@router.get("/uni/registration/queue")
+def registration_queue(term_id: str | None = None, ctx: Ctx = Depends(require_user)):
+    return university.registration_queue(get_db(), ctx, term_id)
+
+
+@router.post("/uni/registration/{student_id}/decide")
+def decide_registration(student_id: str, body: dict = J, ctx: Ctx = Depends(require_user)):
+    return university.decide_registration(get_db(), ctx, student_id, body.get("decision", ""), body.get("note", ""),
+                                          body.get("term_id"))
+
+
+@router.get("/uni/results")
+def results_board(term_id: str | None = None, ctx: Ctx = Depends(require_user)):
+    return university.results_board(get_db(), ctx, term_id)
+
+
+@router.get("/uni/results/{course_id}")
+def course_sheet(course_id: str, term_id: str | None = None, ctx: Ctx = Depends(require_user)):
+    return university.course_sheet(get_db(), ctx, course_id, term_id)
+
+
+@router.post("/uni/results/{course_id}")
+def save_course_scores(course_id: str, body: dict = J, ctx: Ctx = Depends(require_user)):
+    return university.save_course_scores(get_db(), ctx, course_id, body.get("rows") or [], body.get("term_id"))
+
+
+@router.post("/uni/results/{course_id}/{action}")
+def act_on_sheet(course_id: str, action: str, body: dict = J, ctx: Ctx = Depends(require_user)):
+    return university.act_on_sheet(get_db(), ctx, course_id, action, body.get("note", ""), body.get("term_id"))
+
+
+@router.get("/uni/summary/{class_id}")
+def result_summary(class_id: str, term_id: str | None = None, ctx: Ctx = Depends(require_user)):
+    return university.result_summary(get_db(), ctx, class_id, term_id)
+
+
+@router.get("/uni/transcript/{student_id}")
+def transcript(student_id: str, provisional: bool = False, ctx: Ctx = Depends(require_user)):
+    return university.transcript(get_db(), ctx, student_id, provisional=provisional)
+
+
+@router.get("/uni/me")
+def my_academics(student_id: str | None = None, ctx: Ctx = Depends(require_user)):
+    return university.my_academics(get_db(), ctx, student_id)
+
+
+@router.get("/uni/lectures")
+def my_lectures(ctx: Ctx = Depends(require_user)):
+    return university.my_courses(get_db(), ctx)
+
+
+@router.get("/uni/lectures/{course_id}/{day}")
+def lecture_register(course_id: str, day: str, ctx: Ctx = Depends(require_user)):
+    return university.course_register(get_db(), ctx, course_id, day)
+
+
+@router.post("/uni/lectures/{course_id}/{day}")
+def save_lecture_register(course_id: str, day: str, body: dict = J, ctx: Ctx = Depends(require_user)):
+    return university.save_course_register(get_db(), ctx, course_id, day, body.get("marks") or {})

@@ -13,7 +13,7 @@ pages.sroles = () => {
     if (!roles || !meta) return loading('Roles');
     if (roles.error) return failed('Roles', roles);
     return head + (roles.length ? `<div class='sroles'>${roles.map(r => `<button class='card srole' data-redit='${r.id}'><div class='row' style='justify-content:space-between'><b>${E(r.name)}</b><span class='sub'>${r.holders} ${r.holders === 1 ? 'person' : 'people'}</span></div>${r.description ? `<p class='sub'>${E(r.description)}</p>` : ''}<div class='srole-m'>${Object.entries(r.permissions).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => `<span class='srm l${v}'>${E((meta.modules.find(m => m.key === k) || {}).label || k)}</span>`).join('')}${Object.keys(r.permissions).length > 8 ? `<span class='sub'>+${Object.keys(r.permissions).length - 8} more</span>` : ''}</div></button>`).join('')}</div>`
-        : `<div class='card sempty'>No roles yet. Start from a template such as Bursar, Principal or Store Manager, then rename it and adjust what it can do.<div style='margin-top:14px'><button class='btn p' data-rnew>Create the first role</button></div></div>`);
+        : `<div class='card sempty'>No roles yet. Start from a template such as ${UNI() ? 'Registrar, Dean of Faculty or Head of Department' : 'Bursar, Principal or Store Manager'}, then rename it and adjust what it can do.<div style='margin-top:14px'><button class='btn p' data-rnew>Create the first role</button></div></div>`);
 };
 
 function roleForm(r) {
@@ -21,7 +21,7 @@ function roleForm(r) {
     const groups = {};
     meta.modules.forEach(m => (groups[m.group] = groups[m.group] || []).push(m));
     const lv = ['none', 'view', 'edit', 'approve'];
-    return `<h2>${r ? 'Edit role' : 'New role'}</h2><p class='sub'>The name is yours to choose. What the role can do is set below.</p>
+    return `<h2>${r ? 'Edit role' : 'New role'}</h2><p class='sub'>The name is yours to choose. What the role can do is set below.${UNI() ? ' Whether it covers a faculty, a department or the whole university is chosen per person on the Staff page.' : ''}</p>
 <form class='sform' data-rsaverole='${r ? r.id : ''}'><div class='sgrid'>${fieldHtml({ key: 'name', label: 'Role name', required: true }, r ? r.name : '')}
 ${r ? '' : `<label class='fl'>Start from<select name='template' data-rtpl><option value=''>Blank</option>${Object.keys(meta.templates).map(t => `<option>${E(t)}</option>`).join('')}</select></label>`}
 ${fieldHtml({ key: 'description', label: 'Description', type: 'longtext' }, r ? r.description : '')}</div>

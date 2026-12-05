@@ -3,6 +3,7 @@
 from app.core.context import Ctx
 from app.core.db import Database
 from app.school import core as school_core
+from app.school import institution as school_institution
 from app.school import records as school_records
 from app.services import (
     assessments, auth, basics, courses, learner, notes, notifications, people, stats,
@@ -57,6 +58,8 @@ def bootstrap(db: Database, ctx: Ctx) -> dict:
         return data
 
     org = get_org(db, ctx.org_id)
+    with db.reader() as c:
+        data["institution"] = school_institution.public(c, ctx.org_id)
 
     if ctx.role in ("staff", "parent"):
         # Office staff and parents: the school app loads its own data per page.

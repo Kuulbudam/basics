@@ -3,7 +3,10 @@ described here once. The frontend builds each module's list and form from
 these definitions, so adding a field is a change to this file only.
 
 Field types: text, longtext, number, money, date, time, select, student,
-staff, class. A field's `col` stores it in a real column (title, student_id,
+staff, class, course (university course code).
+
+A module can be limited to one kind of institution ("kinds") and can carry
+a "university" block that replaces its label, fields or statuses there. A field's `col` stores it in a real column (title, student_id,
 user_id, class_id, day, amount_kobo) so it can be filtered; everything else
 lives in data_json.
 """
@@ -17,6 +20,7 @@ from app.core.db import Conn, Database, dumps, iso, loads, new_id
 from app.core.errors import bad_request, conflict, forbidden, not_found
 from app.services.auth import audit
 from app.services.notifications import notify_many
+from app.school import institution as I
 from app.school import permissions as P
 from app.school.core import kobo, naira, org_of, text
 
@@ -38,6 +42,17 @@ MODULES: dict[str, dict] = {
                    F("guardian_email", "Email", list=False), F("previous_school", "Previous school", list=False),
                    F("exam_date", "Entrance exam date", "date", col="day"), F("exam_score", "Exam score", "number"),
                    F("notes", "Notes", "longtext", list=False)],
+        "university": {
+            "statuses": ["Applied", "Screening", "Admitted", "Accepted", "Cleared", "Declined"],
+            "fields": [F("name", "Applicant name", col="title", required=True), F("jamb_no", "JAMB reg. no."),
+                       F("mode", "Mode of entry", "select", options=["UTME", "Direct Entry", "Transfer", "Pre-degree", "Postgraduate"]),
+                       F("programme", "Programme applied for", required=True), F("utme_score", "UTME score", "number"),
+                       F("screening_score", "Post-UTME / screening score", "number"),
+                       F("olevel", "O'level results (WAEC/NECO)", "longtext", list=False),
+                       F("screening_date", "Screening date", "date", col="day"), F("phone", "Phone"),
+                       F("email", "Email", list=False), F("sponsor", "Sponsor", list=False),
+                       F("notes", "Notes", "longtext", list=False)],
+        },
     },
     "leave": {
         "perm": "hr", "label": "Leave requests", "group": "People", "noun": "leave request", "own": True,
@@ -116,7 +131,7 @@ MODULES: dict[str, dict] = {
         "perm": "transport", "label": "Bus routes", "group": "Campus", "noun": "route",
         "statuses": ["Active", "Inactive"],
         "fields": [F("route", "Route", col="title", required=True), F("driver", "Driver"), F("driver_phone", "Driver phone"),
-                   F("vehicle", "Vehicle"), F("stops", "Stops", "longtext", list=False), F("fee", "Fee per term (₦)", "money", col="amount_kobo")],
+                   F("vehicle", "Vehicle"), F("stops", "Stops", "longtext", list=False), F("fee", "Fee (₦)", "money", col="amount_kobo")],
     },
     "riders": {
         "perm": "transport", "label": "Bus riders", "group": "Campus", "noun": "rider",
@@ -131,7 +146,7 @@ MODULES: dict[str, dict] = {
                    F("host", "Visiting"), F("date", "Date", "date", col="day"), F("time_in", "In", "time"), F("time_out", "Out", "time")],
     },
     "pickup": {
-        "perm": "security", "label": "Pick-up persons", "group": "Campus", "noun": "pick-up person",
+        "kinds": ["secondary"], "perm": "security", "label": "Pick-up persons", "group": "Campus", "noun": "pick-up person",
         "statuses": ["Approved", "Revoked"],
         "fields": [F("student", "Student", "student", col="student_id", required=True), F("person", "Name", col="title", required=True),
                    F("relation", "Relation"), F("phone", "Phone"), F("id_number", "ID number", list=False)],
@@ -150,15 +165,97 @@ MODULES: dict[str, dict] = {
                    F("period", "Period", "number", required=True), F("start", "Starts", "time"), F("end", "Ends", "time"),
                    F("subject", "Subject", col="title", required=True), F("teacher", "Teacher", "staff", col="user_id"),
                    F("room", "Room")],
+        "university": {
+            "noun": "lecture slot",
+            "fields": [F("course", "Course", "course", col="title", required=True),
+                       F("class", "Level group", "class", col="class_id"),
+                       F("weekday", "Day", "select", required=True, options=WEEKDAYS),
+                       F("start", "Starts", "time", required=True), F("end", "Ends", "time", required=True),
+                       F("teacher", "Lecturer", "staff", col="user_id"), F("room", "Venue", required=True)],
+        },
+    },
+    # ---------------- universities only ----------------
+    "transcripts": {
+        "kinds": ["university"], "perm": "students", "label": "Transcript requests", "group": "Academics", "noun": "transcript request",
+        "statuses": ["Requested", "Processing", "Sent", "Collected"],
+        "fields": [F("student", "Student", "student", col="student_id", required=True),
+                   F("destination", "Send to (institution or employer)", col="title", required=True),
+                   F("address", "Address or email", "longtext", list=False), F("copies", "Copies", "number"),
+                   F("fee", "Fee paid (₦)", "money", col="amount_kobo"), F("requested_on", "Requested on", "date", col="day")],
+    },
+    "clearance": {
+        "kinds": ["university"], "perm": "students", "label": "Final-year clearance", "group": "Academics", "noun": "clearance",
+        "statuses": ["In progress", "Cleared"], "auto_status": True,
+        "fields": [F("student", "Student", "student", col="student_id", required=True),
+                   *[F(k, label, "select", options=["Pending", "Cleared", "Owing"])
+                     for k, label in (("department", "Department"), ("faculty", "Faculty"), ("library", "Library"),
+                                      ("bursary", "Bursary"), ("hostel", "Hostel"), ("student_affairs", "Student affairs"),
+                                      ("health", "Health centre"))],
+                   F("notes", "Notes", "longtext", list=False)],
+    },
+    "siwes": {
+        "kinds": ["university"], "perm": "courses", "label": "SIWES / industrial training", "group": "Academics", "noun": "placement",
+        "statuses": ["Placed", "In progress", "Completed", "Graded"],
+        "fields": [F("student", "Student", "student", col="student_id", required=True), F("company", "Organisation", col="title", required=True),
+                   F("address", "Address", list=False), F("supervisor", "Industry supervisor"),
+                   F("staff_supervisor", "School supervisor", "staff", col="user_id"),
+                   F("start", "Starts", "date", col="day"), F("end", "Ends", "date"), F("score", "Score", "number")],
+    },
+    "projects": {
+        "kinds": ["university"], "perm": "courses", "label": "Final-year projects", "group": "Academics", "noun": "project",
+        "statuses": ["Proposed", "Approved", "In progress", "Submitted", "Graded"],
+        "fields": [F("student", "Student", "student", col="student_id", required=True), F("topic", "Topic", col="title", required=True),
+                   F("supervisor", "Supervisor", "staff", col="user_id"), F("defence", "Defence date", "date", col="day"),
+                   F("score", "Score", "number"), F("notes", "Notes", "longtext", list=False)],
+    },
+    "deferment": {
+        "kinds": ["university"], "perm": "students", "label": "Deferment and change of programme", "group": "Academics",
+        "noun": "request", "statuses": ["Pending", "Approved", "Rejected"], "approve": ["Approved", "Rejected"],
+        "fields": [F("student", "Student", "student", col="student_id", required=True),
+                   F("kind", "Request", "select", col="title", required=True,
+                     options=["Deferment of admission", "Suspension of studies", "Resumption of studies", "Change of programme",
+                              "Inter-university transfer", "Withdrawal"]),
+                   F("session", "Session"), F("to_programme", "New programme (if changing)", list=False),
+                   F("reason", "Reason", "longtext", list=False)],
+    },
+    "idcards": {
+        "kinds": ["university"], "perm": "students", "label": "ID cards", "group": "Campus", "noun": "ID card request",
+        "statuses": ["Requested", "Printed", "Collected"],
+        "fields": [F("student", "Student", "student", col="student_id", required=True),
+                   F("kind", "Type", "select", col="title", required=True, options=["New", "Replacement", "Renewal"]),
+                   F("fee", "Fee paid (₦)", "money", col="amount_kobo")],
     },
 }
+
+# How a university names a few of the shared modules.
+UNIVERSITY_LABELS = {"boarding": "Hostel allocation", "transport": "Shuttle routes", "riders": "Shuttle riders",
+                     "behaviour": "Student discipline", "health": "Health centre records"}
+
+
+def resolve(key: str, kind: str) -> dict | None:
+    """The module as this kind of institution sees it, or None if it does not apply."""
+    base = MODULES.get(key)
+    if not base or kind not in base.get("kinds", I.KINDS):
+        return None
+    m = dict(base)
+    if kind == "university":
+        for k, v in (base.get("university") or {}).items():
+            if v is not None:
+                m[k] = v
+        if key in UNIVERSITY_LABELS:
+            m["label"] = UNIVERSITY_LABELS[key]
+    return m
 
 
 def meta(db: Database, ctx: Ctx) -> list[dict]:
     with db.reader() as c:
         lv = P.levels(c, ctx)
+        kind = I.kind_of(c, ctx.org_id)
     out = []
-    for key, m in MODULES.items():
+    for key in MODULES:
+        m = resolve(key, kind)
+        if m is None:
+            continue
         level = lv.get(m["perm"], 0)
         if not level and not (m.get("own") and ctx.role in ("staff", "instructor", "admin")):
             continue
@@ -168,10 +265,18 @@ def meta(db: Database, ctx: Ctx) -> list[dict]:
     return out
 
 
-def _module(key: str) -> dict:
-    if key not in MODULES:
+def _module(key: str, c: Conn | None = None, org_id: str | None = None, db: Database | None = None) -> dict:
+    if c is not None:
+        kind = I.kind_of(c, org_id)
+    elif db is not None:
+        with db.reader() as r:
+            kind = I.kind_of(r, org_id)
+    else:
+        kind = "secondary"
+    m = resolve(key, kind)
+    if m is None:
         raise not_found("Unknown module.")
-    return MODULES[key]
+    return m
 
 
 def _clean(c: Conn, ctx: Ctx, m: dict, data: dict, current: dict | None) -> tuple[dict, dict]:
@@ -224,6 +329,10 @@ def _clean(c: Conn, ctx: Ctx, m: dict, data: dict, current: dict | None) -> tupl
             value = text(raw, 40) or None
             if value and not c.one("SELECT id FROM school_classes WHERE id = ? AND organization_id = ?", (value, ctx.org_id)):
                 raise bad_request("That class does not exist.")
+        elif kind == "course":
+            value = text(raw, 16)
+            if value and not c.one("SELECT id FROM academic_courses WHERE organization_id = ? AND code = ?", (ctx.org_id, value)):
+                raise bad_request("Choose a course from the catalogue.")
         if f["required"] and value in ("", None):
             raise bad_request(f"Add {f['label'].lower()}.")
         if f["col"] == "amount_kobo":
@@ -241,6 +350,9 @@ def _auto_status(key: str, extra: dict, status: str) -> str:
         return "Out of stock" if qty <= 0 else "Low" if low and qty <= low else "In stock"
     if key == "library":
         return "All on loan" if float(extra.get("available") or 0) <= 0 else "Available"
+    if key == "clearance":
+        units = ("department", "faculty", "library", "bursary", "hostel", "student_affairs", "health")
+        return "Cleared" if all(extra.get(u) == "Cleared" for u in units) else "In progress"
     return status
 
 
@@ -265,7 +377,7 @@ def _names(c: Conn, org_id: str) -> dict:
 
 def list_records(db: Database, ctx: Ctx, key: str, *, status: str = "", student_id: str = "", q: str = "") -> dict:
     org_id = org_of(ctx)
-    m = _module(key)
+    m = _module(key, db=db, org_id=org_id)
     with db.reader() as c:
         level = P.levels(c, ctx).get(m["perm"], 0)
         if not level and not m.get("own"):
@@ -307,24 +419,38 @@ def _may_edit(c: Conn, ctx: Ctx, m: dict, row: dict | None) -> None:
     raise forbidden(f"Your role cannot change {m['label'].lower()}.")
 
 
+def _overlaps(a: dict, b: dict) -> bool:
+    """Same period number (secondary), or overlapping start-end times (university)."""
+    if a.get("period") not in (None, "") or b.get("period") not in (None, ""):
+        return str(a.get("period")) == str(b.get("period"))
+    s1, e1, s2, e2 = a.get("start") or "", a.get("end") or "", b.get("start") or "", b.get("end") or ""
+    if not (s1 and s2):
+        return False
+    return s1 < (e2 or s2 + "~") and s2 < (e1 or s1 + "~")
+
+
 def _check_timetable(c: Conn, ctx: Ctx, cols: dict, extra: dict, record_id: str | None) -> None:
+    if extra.get("start") and extra.get("end") and extra["end"] <= extra["start"]:
+        raise bad_request("A slot must end after it starts.")
     for row in c.query("SELECT id, class_id, user_id, data_json FROM school_records WHERE organization_id = ? AND module = 'timetable'",
                        (ctx.org_id,)):
         if row["id"] == record_id:
             continue
         d = loads(row["data_json"], {})
-        if d.get("weekday") != extra.get("weekday") or str(d.get("period")) != str(extra.get("period")):
+        if d.get("weekday") != extra.get("weekday") or not _overlaps(d, extra):
             continue
-        if row["class_id"] == cols["class_id"]:
-            raise conflict("That class already has a lesson in this period.")
+        if cols["class_id"] and row["class_id"] == cols["class_id"]:
+            raise conflict("That class already has a lesson at this time.")
         if cols["user_id"] and row["user_id"] == cols["user_id"]:
-            raise conflict("That teacher is already teaching another class in this period.")
+            raise conflict("That teacher or lecturer is already teaching at this time.")
+        if extra.get("room") and d.get("room") and extra["room"].lower() == d["room"].lower() and "start" in extra:
+            raise conflict(f"{extra['room']} is already booked at this time.")
 
 
 def save_record(db: Database, ctx: Ctx, key: str, record_id: str | None, data: dict) -> dict:
     org_id = org_of(ctx)
-    m = _module(key)
     with db.tx() as c:
+        m = _module(key, c, org_id)
         row = _load(c, ctx, key, record_id) if record_id else None
         _may_edit(c, ctx, m, row)
         if key == "leave" and not P.has(c, ctx, "hr", P.EDIT):
@@ -372,8 +498,8 @@ def _lend(c: Conn, ctx: Ctx, book_id: str | None, change: int) -> None:
 
 
 def get_record(db: Database, ctx: Ctx, key: str, record_id: str) -> dict:
-    m = _module(key)
     with db.reader() as c:
+        m = _module(key, c, ctx.org_id)
         row = _load(c, ctx, key, record_id)
         level = P.levels(c, ctx).get(m["perm"], 0)
         if not level and not (m.get("own") and (row["created_by"] == ctx.user_id or row["user_id"] == ctx.user_id)):
@@ -385,7 +511,7 @@ def get_record(db: Database, ctx: Ctx, key: str, record_id: str) -> dict:
 
 def set_status(db: Database, ctx: Ctx, key: str, record_id: str, status: str) -> dict:
     org_id = org_of(ctx)
-    m = _module(key)
+    m = _module(key, db=db, org_id=org_id)
     if status not in m["statuses"]:
         raise bad_request("That status does not exist here.")
     with db.tx() as c:
@@ -416,8 +542,8 @@ def set_status(db: Database, ctx: Ctx, key: str, record_id: str, status: str) ->
 
 def delete_record(db: Database, ctx: Ctx, key: str, record_id: str) -> None:
     org_id = org_of(ctx)
-    m = _module(key)
     with db.tx() as c:
+        m = _module(key, c, org_id)
         row = _load(c, ctx, key, record_id)
         if not (P.has(c, ctx, m["perm"], P.APPROVE) or (m.get("own") and row["created_by"] == ctx.user_id
                                                          and row["status"] == m["statuses"][0])):

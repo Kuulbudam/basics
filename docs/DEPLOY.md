@@ -89,7 +89,7 @@ the backups cannot be opened.
 
 ```bash
 sudo docker compose exec web python -m app.cli create-school \
-  --name "Victory University" --admin-name "Ada Nwosu" --admin-email ada@victory.edu
+  --name "Victory University" --admin-name "Ada Nwosu" --admin-email ada@victory.edu --type university
 ```
 
 It prints a temporary password. Sign in with it; you will be asked to choose a new
@@ -178,7 +178,8 @@ instructions Claude gave in chat, or in short:
 3. render.com: sign in with GitHub, New, Blueprint, choose this repository, fill in
    the five secrets it asks for.
 4. Create the first school: in Render, Environment, add `BASICS_FIRST_SCHOOL_NAME`,
-   `BASICS_FIRST_ADMIN_NAME` and `BASICS_FIRST_ADMIN_EMAIL`, then save. On restart the
+   `BASICS_FIRST_ADMIN_NAME` and `BASICS_FIRST_ADMIN_EMAIL` (and `BASICS_FIRST_SCHOOL_TYPE`
+   set to `university` for a university; leave it out for a secondary school), then save. On restart the
    school is created and the admin is emailed a link to set their password. (Missed
    it? Use "Forgot your password?" on the sign-in screen.)
 5. uptimerobot.com: monitor `https://<your-service>.onrender.com/health` every 5 minutes.

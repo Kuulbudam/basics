@@ -9,7 +9,7 @@ def test_the_demo_data_loads_and_every_account_can_sign_in():
     db = fresh()
     result = seed_demo(db)
 
-    assert len(result["accounts"]) == 9 and result["password"] == DEMO_PASSWORD
+    assert len(result["accounts"]) == 17 and result["password"] == DEMO_PASSWORD
     for role, email, _ in result["accounts"]:
         assert sign_in(db, email, DEMO_PASSWORD)["user"]["email"] == email
 

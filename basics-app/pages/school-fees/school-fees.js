@@ -8,11 +8,11 @@
 pages.sfees = () => {
     const tab = TAB.fees || 'invoices', edit = can('fees', 'edit');
     const terms = load('terms', '/api/school/terms', 'sfees');
-    const head = pageHeader('Fees', terms && terms.length ? E((terms.find(t => t.current) || terms[0]).label) : 'Set up a term to start.',
+    const head = pageHeader('Fees', terms && terms.length ? E((terms.find(t => t.current) || terms[0]).label) : `Set up a ${W('term')} to start.`,
         edit && tab === 'items' ? `<button class='btn p' data-fnew>${icon('plus', 16)} New fee</button>` : edit && tab === 'invoices' ? `<button class='btn p' data-fgen>Create or update invoices</button>` : '')
         + tabsBar('fees', [['invoices', 'Invoices'], ['items', 'Fee items'], ['debtors', 'Debtors'], ['payments', 'Payments'], ...(edit ? [['match', 'Bank statement']] : [])], tab);
     if (!terms) return head + loading('', '');
-    if (!terms.length) return head + `<div class='card'>${empty('No term is set up yet. Add the current term on the Students page (Terms tab).')}</div>`;
+    if (!terms.length) return head + `<div class='card'>${empty(`No ${W('term')} is set up yet. Add the current ${W('term')} on the Students page (${W('Term')}s tab).`)}</div>`;
     if (tab === 'items') return head + feeItems();
     if (tab === 'debtors') return head + debtorsView();
     if (tab === 'payments') return head + paymentsView();
@@ -32,7 +32,7 @@ function invoicesView() {
 <div class='card kpi'><div class='sub'>Outstanding</div><div class='big'>${moneyShort(s.outstanding)}</div><div class='sub'>${s.count - s.paid_in_full} not fully paid</div></div></div>
 ${d.pending_discounts.length && can('fees', 'approve') ? `<div class='card sfpend'><b>Discounts waiting for approval</b>${d.pending_discounts.map(p => `<div class='sline'><span>${E(p.student)} · ${E(p.label)} <span class='sub'>asked by ${E(p.requested_by)}</span></span><span><b>${money(p.amount)}</b> ${p.requested_by === ME.name && ME.role !== 'admin' ? `<span class='sub'>Needs someone else</span>` : `<button class='btn sm p' data-fdec='${p.id}:1'>Approve</button> <button class='btn sm' data-fdec='${p.id}:0'>Reject</button>`}</span></div>`).join('')}</div>` : ''}
 <div class='sbar'><div class='chips'>${[['', 'All'], ['unpaid', 'Unpaid'], ['part', 'Part paid'], ['paid', 'Paid']].map(([k, l]) => `<button class='${st === k ? 'on2' : ''}' data-finvst='${k}'>${l}</button>`).join('')}</div><input class='ssearch' type='search' placeholder='Search student or invoice' value='${E(TAB.invq || '')}' data-finvq aria-label='Search invoices'></div>
-<div class='card stable'>${rows.length ? `<table class='tb'><thead><tr><th>Student</th><th>Class</th><th>Invoice</th><th class='nr'>Due</th><th class='nr'>Paid</th><th class='nr'>Balance</th><th>Status</th></tr></thead><tbody>${rows.map(i => `<tr class='sclick' data-fopen='${i.id}' tabindex='0'><td><b>${E(i.student)}</b></td><td>${E(i.class_name)}</td><td class='sub'>${E(i.number)}</td><td class='nr'>${money(i.due)}</td><td class='nr'>${money(i.paid)}</td><td class='nr'><b>${money(i.balance)}</b></td><td>${pill({ unpaid: 'Unpaid', part: 'Part', paid: 'Paid', void: 'Void' }[i.status], toneOf(i.status))}</td></tr>`).join('')}</tbody></table>` : empty(d.invoices.length ? 'Nothing matches.' : 'No invoices yet. Add fee items, put students in classes, then create invoices.')}</div>`;
+<div class='card stable'>${rows.length ? `<table class='tb'><thead><tr><th>Student</th><th>${W('Class')}</th><th>Invoice</th><th class='nr'>Due</th><th class='nr'>Paid</th><th class='nr'>Balance</th><th>Status</th></tr></thead><tbody>${rows.map(i => `<tr class='sclick' data-fopen='${i.id}' tabindex='0'><td><b>${E(i.student)}</b></td><td>${E(i.class_name)}</td><td class='sub'>${E(i.number)}</td><td class='nr'>${money(i.due)}</td><td class='nr'>${money(i.paid)}</td><td class='nr'><b>${money(i.balance)}</b></td><td>${pill({ unpaid: 'Unpaid', part: 'Part', paid: 'Paid', void: 'Void' }[i.status], toneOf(i.status))}</td></tr>`).join('')}</tbody></table>` : empty(d.invoices.length ? 'Nothing matches.' : UNI() ? 'No invoices yet. Add fee items for this semester, then create invoices. University fees are usually billed in the first semester of the session.' : 'No invoices yet. Add fee items, put students in classes, then create invoices.')}</div>`;
 }
 
 function invoiceModal(inv) {
@@ -48,7 +48,7 @@ ${edit && inv.status !== 'void' ? `<h3 class='sfh'>Record a payment</h3><form cl
 
 function receiptModal(r) {
     return `<div class='srcpt'><div class='row' style='justify-content:space-between;align-items:flex-start'><div><b class='srcpt-s'>${E(r.school)}</b><div class='sub'>Official receipt</div></div><div class='ar'><b>${E(r.receipt_no)}</b><div class='sub'>${fmtDay(r.paid_at)}</div></div></div>
-<div class='srcpt-amt'>${money(r.amount)}</div><div class='sline'><span>Student</span><b>${E(r.student)}</b></div><div class='sline'><span>Admission no.</span><span>${E(r.matric)}</span></div><div class='sline'><span>Class</span><span>${E(r.class_name)}</span></div><div class='sline'><span>Invoice</span><span>${E(r.invoice)}</span></div><div class='sline'><span>Method</span><span>${E(r.method)} · ${E(r.reference)}</span></div>${r.payer ? `<div class='sline'><span>Paid by</span><span>${E(r.payer)}</span></div>` : ''}<div class='sline'><span>Balance after this payment</span><b>${money(r.balance_after)}</b></div></div><div class='sform-foot noprint'><button class='btn p' data-print>Print or save as PDF</button></div>`;
+<div class='srcpt-amt'>${money(r.amount)}</div><div class='sline'><span>Student</span><b>${E(r.student)}</b></div><div class='sline'><span>${W('matric')}</span><span>${E(r.matric)}</span></div><div class='sline'><span>${W('Class')}</span><span>${E(r.class_name)}</span></div><div class='sline'><span>Invoice</span><span>${E(r.invoice)}</span></div><div class='sline'><span>Method</span><span>${E(r.method)} · ${E(r.reference)}</span></div>${r.payer ? `<div class='sline'><span>Paid by</span><span>${E(r.payer)}</span></div>` : ''}<div class='sline'><span>Balance after this payment</span><b>${money(r.balance_after)}</b></div></div><div class='sform-foot noprint'><button class='btn p' data-print>Print or save as PDF</button></div>`;
 }
 
 function feeItems() {
@@ -56,14 +56,14 @@ function feeItems() {
     if (!d) return loading('', '');
     if (d.error) return empty(d.error);
     const total = d.items.filter(i => !i.optional && !i.class_id && !i.section).reduce((a, i) => a + i.amount, 0);
-    return `<p class='sub'>Every student gets the fees for the whole school, their section and their class. Optional fees (bus, lunch) are added per student.</p>
-<div class='card stable'>${d.items.length ? `<table class='tb'><thead><tr><th>Fee</th><th>Applies to</th><th class='nr'>Amount</th><th></th></tr></thead><tbody>${d.items.map(i => `<tr><td><b>${E(i.name)}</b> ${i.optional ? pill('Optional', 'n') : ''}</td><td>${i.class_name ? E(i.class_name) : i.section ? E(i.section) + ' section' : 'Every student'}</td><td class='nr'>${money(i.amount)}</td><td class='ar'>${can('fees', 'edit') ? `<button class='btn sm' data-fedit='${i.id}'>Edit</button>` : ''}</td></tr>`).join('')}<tr><td colspan='2' class='sub'>Every student pays at least</td><td class='nr'><b>${money(total)}</b></td><td></td></tr></tbody></table>` : empty('No fees yet for this term.')}</div>`;
+    return `<p class='sub'>${UNI() ? 'Every student gets the fees for the whole university, their faculty and their level group. Optional fees (hostel, shuttle) are added per student.' : 'Every student gets the fees for the whole school, their section and their class. Optional fees (bus, lunch) are added per student.'}</p>
+<div class='card stable'>${d.items.length ? `<table class='tb'><thead><tr><th>Fee</th><th>Applies to</th><th class='nr'>Amount</th><th></th></tr></thead><tbody>${d.items.map(i => `<tr><td><b>${E(i.name)}</b> ${i.optional ? pill('Optional', 'n') : ''}</td><td>${i.class_name ? E(i.class_name) : i.section ? E(i.section) + (UNI() ? '' : ' section') : 'Every student'}</td><td class='nr'>${money(i.amount)}</td><td class='ar'>${can('fees', 'edit') ? `<button class='btn sm' data-fedit='${i.id}'>Edit</button>` : ''}</td></tr>`).join('')}<tr><td colspan='2' class='sub'>Every student pays at least</td><td class='nr'><b>${money(total)}</b></td><td></td></tr></tbody></table>` : empty('No fees yet for this term.')}</div>`;
 }
 
 function feeForm(i) {
     const dir = SC.dir || {}, sections = [...new Set((dir.classes || []).map(c => c.section).filter(Boolean))];
     return `<h2>${i ? 'Edit fee' : 'New fee'}</h2><form class='sform' data-fsave='${i ? i.id : ''}'><div class='sgrid'>${fieldHtml({ key: 'name', label: 'Name', required: true }, i ? i.name : '')}${fieldHtml({ key: 'amount', label: 'Amount (₦)', type: 'number', required: true }, i ? i.amount : '')}
-<label class='fl'>Applies to<select name='applies'><option value=''>Every student</option>${sections.map(s => `<option value='section:${E(s)}'${i && i.section === s ? ' selected' : ''}>${E(s)} section</option>`).join('')}${(dir.classes || []).map(c => `<option value='class:${c.id}'${i && i.class_id === c.id ? ' selected' : ''}>${E(c.name)} only</option>`).join('')}</select></label></div>
+<label class='fl'>Applies to<select name='applies'><option value=''>Every student</option>${sections.map(s => `<option value='section:${E(s)}'${i && i.section === s ? ' selected' : ''}>${E(s)}${UNI() ? '' : ' section'}</option>`).join('')}${(dir.classes || []).map(c => `<option value='class:${c.id}'${i && i.class_id === c.id ? ' selected' : ''}>${E(c.name)} only</option>`).join('')}</select></label></div>
 <label class='kp'><input type='checkbox' name='optional' ${i && i.optional ? 'checked' : ''}><span>Optional: added only to students who take it (bus, lunch, boarding)</span></label>
 <p class='sub'>Changing an amount updates invoices that already include this fee.</p><div class='sform-foot'><button class='btn p' type='submit'>Save fee</button>${i && can('fees', 'approve') ? `<button class='btn danger' type='button' data-fdel='${i.id}'>Delete fee</button>` : ''}</div></form>`;
 }
@@ -75,7 +75,7 @@ function debtorsView() {
     const ages = ['0-29', '30-59', '60-89', '90+'], sum = a => d.filter(x => x.age === a).reduce((s, x) => s + x.balance, 0);
     return `<div class='kpis'>${ages.map(a => `<div class='card kpi'><div class='sub'>${a} days</div><div class='big'>${moneyShort(sum(a))}</div><div class='sub'>${d.filter(x => x.age === a).length} families</div></div>`).join('')}</div>
 ${can('fees', 'edit') && d.length ? `<div class='sbar'><span class='sub'>Reminders go to each family's parent account. Families with no parent linked are skipped.</span><button class='btn p' data-fremind>Send reminders to all ${d.length}</button></div>` : ''}
-<div class='card stable'>${d.length ? `<table class='tb'><thead><tr><th>Student</th><th>Class</th><th class='nr'>Balance</th><th>Age</th><th>Parents</th></tr></thead><tbody>${d.map(x => `<tr class='sclick' data-fopen='${x.id}' tabindex='0'><td><b>${E(x.student)}</b></td><td>${E(x.class_name)}</td><td class='nr'><b>${money(x.balance)}</b></td><td>${pill(x.age + ' days', x.days >= 60 ? 'bad' : x.days >= 30 ? 'wait' : 'n')}</td><td>${x.parents.map(p => E(p.name) + (p.phone ? ` <span class='sub'>${E(p.phone)}</span>` : '')).join('<br>') || `<span class='sub'>None linked</span>`}</td></tr>`).join('')}</tbody></table>` : empty('Nobody owes anything this term.')}</div>`;
+<div class='card stable'>${d.length ? `<table class='tb'><thead><tr><th>Student</th><th>${W('Class')}</th><th class='nr'>Balance</th><th>Age</th><th>${UNI() ? 'Sponsors' : 'Parents'}</th></tr></thead><tbody>${d.map(x => `<tr class='sclick' data-fopen='${x.id}' tabindex='0'><td><b>${E(x.student)}</b></td><td>${E(x.class_name)}</td><td class='nr'><b>${money(x.balance)}</b></td><td>${pill(x.age + ' days', x.days >= 60 ? 'bad' : x.days >= 30 ? 'wait' : 'n')}</td><td>${x.parents.map(p => E(p.name) + (p.phone ? ` <span class='sub'>${E(p.phone)}</span>` : '')).join('<br>') || `<span class='sub'>None linked</span>`}</td></tr>`).join('')}</tbody></table>` : empty(`Nobody owes anything this ${W('term')}.`)}</div>`;
 }
 
 function paymentsView() {
@@ -122,7 +122,7 @@ document.addEventListener('click', async e => {
         return;
     }
     if (x = t.closest('[data-fdel]')) {
-        if (confirm('Delete this fee? It is removed from every invoice this term.') && await attempt(() => api.del('/api/school/fees/items/' + x.dataset.fdel), { success: 'Fee deleted' })) {
+        if (confirm(`Delete this fee? It is removed from every invoice this ${W('term')}.`) && await attempt(() => api.del('/api/school/fees/items/' + x.dataset.fdel), { success: 'Fee deleted' })) {
             closeModal(); drop('feeitems'); feesChanged();
         }
         return;

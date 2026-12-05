@@ -35,6 +35,7 @@ def create_school(
     licence_limit: int = 2500,
     matric_prefix: str | None = None,
     enforce_password_rules: bool = True,
+    institution: str = "secondary",
 ) -> dict:
     """Create a school and its first administrator.
 
@@ -61,7 +62,8 @@ def create_school(
             n += 1
             slug = f"{base}-{n}"
 
-        settings = {"matric_prefix": (matric_prefix or initials(name)).upper()}
+        settings = {"matric_prefix": (matric_prefix or initials(name)).upper(),
+                    "institution": institution if institution in ("secondary", "university") else "secondary"}
         c.execute(
             "INSERT INTO organizations (id, name, slug, licence_limit, settings_json, created_at) "
             "VALUES (?, ?, ?, ?, ?, ?)",

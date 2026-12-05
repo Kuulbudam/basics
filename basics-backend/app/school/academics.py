@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta, timezone
 
 from app.core.context import Ctx
-from app.core.db import Conn, Database, iso, loads, new_id
+from app.core.db import Conn, Database, iso, new_id
 from app.core.errors import bad_request, conflict, forbidden, not_found
 from app.services.auth import audit
 from app.services.notifications import notify_many
@@ -13,26 +13,21 @@ from app.school import permissions as P
 from app.school.core import check_child, current_term, org_of, text
 
 STATUSES = ("present", "absent", "late", "excused")
-DEFAULT_GRADES = [(70, "A"), (60, "B"), (50, "C"), (45, "D"), (40, "E"), (0, "F")]
 GRADE_WORDS = {"A": "Excellent", "B": "Very good", "C": "Good", "D": "Fair", "E": "Pass", "F": "Fail"}
 
 
 def settings_of(c: Conn, org_id: str) -> dict:
-    s = loads(c.scalar("SELECT settings_json FROM organizations WHERE id = ?", (org_id,)), {})
-    grades = s.get("grading") or DEFAULT_GRADES
-    grades = sorted(((float(g[0]), str(g[1])) if isinstance(g, (list, tuple)) else (float(g["min"]), str(g["grade"]))
-                     for g in grades), reverse=True)
-    return {"ca_max": float(s.get("ca_max", 40)), "exam_max": float(s.get("exam_max", 60)), "grades": grades,
-            "positions": bool(s.get("show_positions", False)), "absence_alerts": s.get("absence_alerts", True),
-            "subjects": s.get("subjects") or []}
+    from app.school.institution import config
+    return config(c, org_id)
 
 
 def grade_for(total: float | None, grades) -> str:
+    """grades: [(minimum, grade, ...)], highest first."""
     if total is None:
         return ""
-    for minimum, grade in grades:
-        if total >= minimum:
-            return grade
+    for g in grades:
+        if total >= g[0]:
+            return g[1]
     return grades[-1][1]
 
 

@@ -1,0 +1,4 @@
+/* Universities: lecture registers (satt when the school is a university).
+   The register rows reuse .sreg from school-attendance.css. */
+
+#v-satt .sreg-r .sp { margin-left:6px; font-size:11px; padding:2px 8px; }

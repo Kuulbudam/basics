@@ -11,28 +11,55 @@ let ACCESS = { levels: {}, roles: [] }, RECORD_META = [];
 const LEVEL = { none: 0, view: 1, edit: 2, approve: 3 };
 const can = (module, level = 'view') => (LEVEL[ACCESS.levels[module]] || 0) >= LEVEL[level];
 
+// ---------------------------------------------------------------- secondary school or university
+// The server says which (bootstrap "institution"); W() gives the right word.
+let INST = { kind: 'secondary', words: {} };
+const UNI = () => INST.kind === 'university';
+const WORD_DEFAULTS = { term: 'term', terms: 'terms', Term: 'Term', class: 'class', Class: 'Class', parent: 'parent',
+    Parent: 'Parent', head: 'Principal', matric: 'Admission no.', school: 'school' };
+const W = k => (INST.words || {})[k] || WORD_DEFAULTS[k] || k;
+const plural = (n, one, many) => `${n} ${n === 1 ? one : (many || one + 's')}`;
+
+function applyInstitution(d) {
+    INST = d.institution || { kind: 'secondary', words: {} };
+    if (!ME) return;
+    if (ME.role === 'student' && UNI()) {
+        const base = BASE_NAV.student || (BASE_NAV.student = NAV_ITEMS.student.slice());
+        NAV_ITEMS.student = [...base.slice(0, 2), ['Registration', 'ureg'], ['Results', 'umine'], ...base.slice(2)];
+    }
+    if (ME.role === 'parent') {
+        const base = BASE_NAV.parent || (BASE_NAV.parent = NAV_ITEMS.parent.slice());
+        NAV_ITEMS.parent = base.map(n => n[1] === 'pres' && UNI() ? ['Results', 'pres'] : n);
+    }
+    ROLE_LABELS.parent = UNI() ? 'Sponsor' : 'Parent';
+}
+
 // ---------------------------------------------------------------- sidebar per person
 // Office staff see only the modules their roles allow; teachers and admins get
 // the school pages added to their own menu.
 function schoolNav() {
     const items = [];
-    if (can('reports') || ME.role === 'staff') items.push(['School overview', 'sdash']);
+    if (can('reports') || ME.role === 'staff') items.push([UNI() ? 'University overview' : 'School overview', 'sdash']);
     if (can('people')) items.push(['Staff', 'sstaff']);
     if (can('people', 'approve')) items.push(['Roles', 'sroles']);
+    const lecturer = UNI() && ME.role === 'instructor';
     if (can('students')) items.push(['Students', 'sstud']);
+    if (UNI() && (can('courses') || lecturer)) items.push(['Course catalogue', 'scourse']);
     if (can('fees')) items.push(['Fees', 'sfees']);
     if (can('finance')) items.push(['Expenses', 'sfin']);
     if (can('payroll')) items.push(['Payroll', 'spay']);
-    if (can('attendance')) items.push(['Attendance', 'satt']);
-    if (can('results')) items.push(['Results', 'sres']);
-    if (RECORD_META.some(m => m.level !== 'none')) items.push(['School office', 'shub']);
-    if (can('communication', 'edit')) items.push(['School notices', 'sann']);
+    if (can('attendance') || lecturer) items.push([UNI() ? 'Lecture attendance' : 'Attendance', 'satt']);
+    if (can('results') || lecturer) items.push(['Results', 'sres']);
+    if (RECORD_META.some(m => m.level !== 'none')) items.push([UNI() ? 'Office' : 'School office', 'shub']);
+    if (can('communication', 'edit')) items.push([UNI() ? 'Notices' : 'School notices', 'sann']);
     if (can('audit')) items.push(['Audit log', 'saudit']);
+    if (ME.role === 'admin') items.push([UNI() ? 'University settings' : 'School settings', 'sset']);
     items.push(['My requests', 'sme']);
     return items;
 }
 
 function applySchoolAccess(d) {
+    applyInstitution(d);
     ACCESS = d.access || { levels: {}, roles: [] };
     RECORD_META = d.records || [];
     RECORD_META.forEach(m => ensureView('rec-' + m.key));
@@ -136,6 +163,7 @@ function fieldHtml(f, value, dir) {
     if (f.type === 'student') return pick((dir || {}).students || [], s => s.name + (s.class_name ? ' · ' + s.class_name : ''));
     if (f.type === 'staff') return pick((dir || {}).staff || [], s => s.name);
     if (f.type === 'class') return pick((dir || {}).classes || [], k => k.name);
+    if (f.type === 'course') return pick((dir || {}).courses || [], c => c.code + ' · ' + c.title);
     if (String(f.type).startsWith('record:')) {
         const list = (SC['rec:' + f.type.slice(7)] || {}).items || [];
         return pick(list.map(r => ({ id: r.id, name: r.data[Object.keys(r.data)[0]] || r.id })), r => r.name);
@@ -162,7 +190,7 @@ const recMeta = key => RECORD_META.find(m => m.key === key);
 pages.shub = () => {
     const groups = {};
     RECORD_META.forEach(m => (groups[m.group] = groups[m.group] || []).push(m));
-    return pageHeader('School office', 'Everything the office keeps track of, in one place.') + Object.keys(groups).map(g => `<h3 class='shub-h'>${E(g)}</h3><div class='shub'>${groups[g].map(m => `<button class='card shub-t' data-v='rec-${m.key}'><span class='ic'>${icon(m.sensitive ? 'heart' : m.group === 'Campus' ? 'box' : m.group === 'People' ? 'users' : 'cal')}</span><b>${E(m.label)}</b><span class='sub'>${m.level === 'none' ? 'Your own requests' : m.sensitive ? 'Private: only your role sees these' : 'You can ' + E(m.level)}</span></button>`).join('')}</div>`).join('');
+    return pageHeader(UNI() ? 'Office' : 'School office', 'Everything the office keeps track of, in one place.') + Object.keys(groups).map(g => `<h3 class='shub-h'>${E(g)}</h3><div class='shub'>${groups[g].map(m => `<button class='card shub-t' data-v='rec-${m.key}'><span class='ic'>${icon(m.sensitive ? 'heart' : m.group === 'Campus' ? 'box' : m.group === 'People' ? 'users' : 'cal')}</span><b>${E(m.label)}</b><span class='sub'>${m.level === 'none' ? 'Your own requests' : m.sensitive ? 'Private: only your role sees these' : 'You can ' + E(m.level)}</span></button>`).join('')}</div>`).join('');
 };
 
 function recordsPage(key) {

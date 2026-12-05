@@ -6,6 +6,7 @@
 // ======================================================================
 
 pages.satt = () => {
+    if (UNI()) return uniAttendance();
     const dir = load('dir', '/api/school/directory', 'satt');
     const head = pageHeader('Attendance', 'Mark the register. Parents of absent children get a message.');
     if (!dir) return loading('Attendance');

@@ -23,6 +23,7 @@ const initialsOf = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(w =
 function hydrate(d) {
     ME = d.me;
     SCHOOL = d.school || null;
+    applyInstitution(d);
     if (d.access) {
         applySchoolAccess(d);
         registerRecordPages();

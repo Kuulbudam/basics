@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 from app.core.context import Ctx
 from app.core.db import Database, iso, loads
 from app.school import ai
+from app.school import institution as I
 from app.school import permissions as P
 from app.school.academics import attendance_rate
 from app.school.core import naira, org_of
@@ -49,6 +50,9 @@ def inbox(db: Database, ctx: Ctx) -> list[dict]:
             n = c.scalar("SELECT COUNT(*) FROM school_records WHERE organization_id = ? AND module = 'maintenance' AND status = 'Open'", (org_id,))
             if n:
                 out.append({"kind": "maintenance", "count": n, "label": f"{n} open maintenance request{'s' if n > 1 else ''}", "page": "rec:maintenance"})
+        if I.is_university(c, org_id):
+            from app.school.university import inbox_items
+            out.extend(inbox_items(c, ctx, org_id))
         if lv.get("inventory", 0) >= P.EDIT:
             low = reorder_list(c, org_id)
             if low:
@@ -76,11 +80,20 @@ def early_warnings(db: Database, ctx: Ctx) -> list[dict]:
         for i, t in enumerate(terms):
             for r in c.query("SELECT student_id, AVG(total) AS a FROM results WHERE term_id = ? GROUP BY student_id", (t["id"],)):
                 avg.setdefault(r["student_id"], [None, None])[i] = r["a"]
+        uni = I.is_university(c, org_id)
+        cfg = I.config(c, org_id)
         out = []
         for s in students:
             if allowed is not None and s["id"] not in allowed:
                 continue
             reasons = []
+            if uni:
+                from app.school.university import student_record
+                rec = student_record(c, org_id, s["id"])
+                if rec["cgpa"] is not None and rec["cgpa"] < cfg["probation_below"]:
+                    reasons.append(f"CGPA {rec['cgpa']:.2f}, below the probation line")
+                if len(rec["carryovers"]) >= 3:
+                    reasons.append(f"{len(rec['carryovers'])} outstanding carryovers")
             rate = attendance_rate(c, s["id"], _days_ago(30))
             if rate["rate"] is not None and rate["days"] >= 5 and rate["rate"] < 80:
                 reasons.append(f"attendance {rate['rate']}% in the last 30 days")
@@ -107,6 +120,11 @@ def overview(db: Database, ctx: Ctx) -> dict:
         }
         term = c.one("SELECT * FROM terms WHERE organization_id = ? AND is_current = 1", (org_id,))
         data["term"] = f"{term['session']} {term['name']}" if term else ""
+        uni = I.is_university(c, org_id)
+        data["institution"] = I.kind_of(c, org_id)
+        if uni:
+            data["counts"]["departments"] = c.scalar("SELECT COUNT(*) FROM departments WHERE organization_id = ?", (org_id,))
+            data["counts"]["courses"] = c.scalar("SELECT COUNT(*) FROM academic_courses WHERE organization_id = ?", (org_id,))
         today = iso()[:10]
         marks = {r["status"]: r["n"] for r in c.query("SELECT status, COUNT(*) AS n FROM attendance WHERE organization_id = ? AND day = ? GROUP BY status",
                                                       (org_id, today))}
@@ -130,7 +148,14 @@ def overview(db: Database, ctx: Ctx) -> dict:
                 "SELECT u.name AS title, r.data_json FROM school_records r JOIN users u ON u.id = r.user_id WHERE r.organization_id = ? "
                 "AND r.module = 'leave' AND r.status = 'Approved' AND r.day <= ?", (org_id, today))
                 if loads(r["data_json"], {}).get("end", "") >= today]
-        if lv.get("results") and term:
+        if lv.get("results") and term and uni:
+            stages = {r["stage"]: r["n"] for r in c.query("SELECT stage, COUNT(*) AS n FROM result_sheets WHERE term_id = ? GROUP BY stage",
+                                                          (term["id"],))}
+            data["results"] = {"released": stages.get("senate", 0),
+                               "in_approval": sum(stages.get(k, 0) for k in ("submitted", "department", "faculty")),
+                               "registered": c.scalar("SELECT COUNT(DISTINCT student_id) FROM course_registrations WHERE term_id = ? "
+                                                      "AND status = 'approved'", (term["id"],))}
+        elif lv.get("results") and term:
             data["results"] = {
                 "published": c.scalar("SELECT COUNT(*) FROM report_cards WHERE term_id = ? AND status = 'published'", (term["id"],)),
                 "average": round(c.scalar("SELECT AVG(total) FROM results WHERE term_id = ?", (term["id"],)) or 0, 1) or None}
@@ -141,8 +166,11 @@ def overview(db: Database, ctx: Ctx) -> dict:
 
 def briefing(db: Database, ctx: Ctx) -> dict:
     data = overview(db, ctx)
-    facts = [f"School term: {data['term'] or 'not set'}.",
-             f"{data['counts']['students']} active students, {data['counts']['staff']} staff, {data['counts']['classes']} classes."]
+    uni = data.get("institution") == "university"
+    facts = [f"{'Semester' if uni else 'School term'}: {data['term'] or 'not set'}.",
+             f"{data['counts']['students']} active students, {data['counts']['staff']} staff, "
+             + (f"{data['counts'].get('departments', 0)} departments, {data['counts'].get('courses', 0)} courses."
+                if uni else f"{data['counts']['classes']} classes.")]
     if data["attendance_today"]["marked"]:
         facts.append(f"Today's attendance: {data['attendance_today']['rate']}% present, {data['attendance_today']['absent']} absent.")
     else:
@@ -157,7 +185,11 @@ def briefing(db: Database, ctx: Ctx) -> dict:
                      f"{data['spending']['pending']} expense requests pending.")
     if data.get("on_leave"):
         facts.append(f"On leave today: {', '.join(data['on_leave'][:6])}.")
-    if data.get("results"):
+    if data.get("results") and uni:
+        r = data["results"]
+        facts.append(f"Results: {r['released']} course result sheets released by Senate, {r['in_approval']} in approval; "
+                     f"{r['registered']} students have approved course registrations.")
+    elif data.get("results"):
         facts.append(f"Report cards published this term: {data['results']['published']}.")
     for item in data["inbox"]:
         facts.append(f"Waiting for you: {item['label']}.")
@@ -165,7 +197,7 @@ def briefing(db: Database, ctx: Ctx) -> dict:
         facts.append(f"{len(data['warnings'])} students flagged for attention, for example "
                      + "; ".join(f"{w['name']} ({', '.join(w['reasons'])})" for w in data["warnings"][:3]) + ".")
     fallback = " ".join(facts)
-    prompt = ("Write a short weekly briefing (4 to 6 sentences) for the school's leadership from these facts. "
+    prompt = (f"Write a short weekly briefing (4 to 6 sentences) for the {'university' if uni else 'school'}'s leadership from these facts. "
               "Lead with what needs a decision, then money, then attendance and results. Facts:\n- " + "\n- ".join(facts))
     text, by_ai = ai.write(db, ctx, "briefing", prompt, fallback, 400)
     return {"text": text, "ai": by_ai, "facts": facts}
