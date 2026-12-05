@@ -900,12 +900,21 @@ svg .f {
   position:relative;
 }
 
-.app.rail .nv:hover::after {
-  content:attr(aria-label);
-  position:absolute;
-  left:52px;
-  top:50%;
-  transform:translateY(-50%);
+.app.rail aside.side {
+  overflow-x:hidden;
+  overflow-y:auto;
+  scrollbar-width:none;
+}
+
+.app.rail aside.side::-webkit-scrollbar {
+  display:none;
+}
+
+/* Hover label for the collapsed rail. It lives on <body> so the scrolling
+   rail cannot clip it (see js/core/router.js). */
+#railtip {
+  position:fixed;
+  z-index:95;
   padding:5px 10px;
   border-radius:8px;
   background:var(--tx);
@@ -913,12 +922,8 @@ svg .f {
   font-size:12px;
   font-weight:600;
   white-space:nowrap;
-  z-index:30;
   pointer-events:none;
-}
-
-.app.rail aside.side {
-  overflow:visible;
+  transform:translateY(-50%);
 }
 
 @media (max-width:820px) {

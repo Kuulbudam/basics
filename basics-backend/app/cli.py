@@ -29,7 +29,7 @@ def main(argv: list[str] | None = None) -> int:
     school.add_argument("--name", required=True)
     school.add_argument("--admin-name", required=True)
     school.add_argument("--admin-email", required=True)
-    school.add_argument("--admin-password", help="Leave out to generate one")
+    school.add_argument("--admin-password", help="Leave out to be asked for it (hidden)")
     school.add_argument("--licence", type=int, default=2500, help="Student licence limit")
     school.add_argument("--type", choices=["secondary", "university"], default="secondary", help="Kind of institution")
 
@@ -73,13 +73,18 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "create-school":
             from app.services.orgs import create_school
 
+            password = args.admin_password
+            if not password:
+                import getpass
+                password = getpass.getpass("Password for the new admin (input hidden): ")
+                if getpass.getpass("Type it again: ") != password:
+                    print("The passwords do not match.")
+                    return 1
             result = create_school(
                 db, name=args.name, admin_name=args.admin_name, admin_email=args.admin_email,
-                admin_password=args.admin_password, licence_limit=args.licence, institution=args.type)
+                admin_password=password, licence_limit=args.licence, institution=args.type)
             print(f"School created: {args.name}  (slug: {result['slug']})")
             print(f"Admin email   : {result['admin_email']}")
-            if result["password_was_generated"]:
-                print(f"Temporary pass: {result['admin_password']}   (change it after signing in)")
 
         elif args.cmd == "reset-password":
             from app.core import security

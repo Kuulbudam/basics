@@ -31,6 +31,8 @@ def create_first_school(db: Database) -> bool:
     if not (name and admin_name and admin_email):
         return False
     if db.scalar("SELECT COUNT(*) FROM organizations"):
+        logger.warning("first school skipped: a school already exists, so BASICS_FIRST_SCHOOL_* is ignored. "
+                       "Use 'Forgot your password?' with the existing admin email.")
         return False
 
     from app.services import auth, orgs
