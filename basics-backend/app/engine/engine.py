@@ -52,6 +52,99 @@ from app.schemas.reasoning import ReasoningAnalysis, StudentAttempt
 logger = logging.getLogger("basics.engine")
 
 NOTE_MIN_CHARS = 40
+# Bump when the way notes are mapped changes, so notes mapped the old way can
+# be read again (see app/services/notes.py, MAP_VERSION).
+MAP_VERSION = 2
+
+
+def split_sections(text: str, size: int, limit: int) -> list[str]:
+    """Cut a long note into parts of at most `size` characters, at paragraph
+    breaks where possible, else at sentence ends, else at spaces. At most
+    `limit` parts; anything past them is not read."""
+    text = (text or "").strip()
+    if len(text) <= size:
+        return [text] if text else []
+
+    pieces: list[str] = []
+    for para in re.split(r"\n\s*\n", text):
+        para = para.strip()
+        if not para:
+            continue
+        if len(para) <= size:
+            pieces.append(para)
+            continue
+        for sentence in re.split(r"(?<=[.!?])\s+", para):
+            while len(sentence) > size:
+                cut = sentence.rfind(" ", 0, size)
+                cut = cut if cut > size // 2 else size
+                pieces.append(sentence[:cut])
+                sentence = sentence[cut:].strip()
+            if sentence:
+                pieces.append(sentence)
+
+    sections: list[str] = []
+    current = ""
+    for piece in pieces:
+        joiner = "\n\n" if current else ""
+        if len(current) + len(joiner) + len(piece) <= size:
+            current += joiner + piece
+        else:
+            if current:
+                sections.append(current)
+            current = piece
+        if len(sections) >= limit:
+            break
+    if current and len(sections) < limit:
+        sections.append(current)
+    return sections[:limit]
+
+
+def merge_maps(base: TopicMap, extra: TopicMap) -> TopicMap:
+    """Fold the map of a later part of a note into the map of the first part.
+    Concepts already known keep their first id; the part's own anchor (and any
+    root) hangs under the note's anchor."""
+    have: dict[str, str] = {}
+    for node in base.nodes:
+        have[slug(node.name)] = node.id
+        have[slug(node.id)] = node.id
+
+    remap: dict[str, str] = {}
+    added = []
+    for node in extra.nodes:
+        if node.id == extra.anchor or node.parent is None:
+            known = have.get(slug(node.name))
+            remap[node.id] = known or base.anchor
+            if known or node.id == extra.anchor:
+                continue
+        key = slug(node.name)
+        if key in have:
+            remap[node.id] = have[key]
+            continue
+        new_id = slug(node.id) or key
+        while new_id in have.values():
+            new_id += "-b"
+        remap[node.id] = new_id
+        have[key] = new_id
+        have[slug(new_id)] = new_id
+        added.append(node.model_copy(update={"id": new_id}))
+
+    def fix(ref: str | None) -> str | None:
+        if not ref:
+            return ref
+        return remap.get(ref) or have.get(slug(ref)) or ref
+
+    added = [
+        node.model_copy(update={
+            "parent": fix(node.parent) or base.anchor,
+            "relations": [r.model_copy(update={"target": fix(r.target)}) for r in node.relations],
+        })
+        for node in added
+    ]
+    highlights = [h.model_copy(update={"node": fix(h.node)}) for h in extra.highlights]
+    return base.model_copy(update={
+        "nodes": list(base.nodes) + added,
+        "highlights": list(base.highlights) + highlights,
+    })
 MIN_ANSWER_CHARS = 15
 
 
@@ -451,6 +544,7 @@ class BasicsEngine:
         subject: str,
         kind: str,
         warnings: list[str] | None = None,
+        max_nodes: int | None = None,
     ) -> TopicMap:
         """Make a model-written map safe: unique slug ids, valid parents and
         relations, no cycles, no sentence-shaped nodes, one-sentence verbatim
@@ -474,7 +568,7 @@ class BasicsEngine:
             idmap[node_id] = node_id
             nodes.append(node.model_copy(update={"id": node_id}))
 
-            if len(nodes) >= self.settings.max_map_nodes:
+            if len(nodes) >= (max_nodes or self.settings.max_map_nodes):
                 break
 
         if not nodes:
@@ -627,19 +721,25 @@ class BasicsEngine:
             )
 
         note_id = _digest(
-            P.PROMPT_VERSION, scope, subject, title or "", text, size=12
+            P.PROMPT_VERSION, f"map{MAP_VERSION}", scope, subject, title or "", text, size=12
         )
         cached = self.notes.get(note_id)
 
         if cached is not None:
             return note_id, cached["map"]
 
+        # A long note is read in parts: the first part sets the main concept,
+        # each later part adds the concepts and highlights it introduces.
+        sections = split_sections(
+            text, self.settings.max_context_chars, self.settings.max_note_sections
+        )
         payload = {
             "kind": "note",
             "subject": subject,
             "title": title,
-            "text": text[: self.settings.max_context_chars],
+            "text": sections[0],
             "max_nodes": self.settings.max_map_nodes,
+            "part": (1, len(sections)) if len(sections) > 1 else None,
         }
 
         raw, map_warnings = self._call(
@@ -647,7 +747,38 @@ class BasicsEngine:
             payload, quality.check_map,
         )
 
-        topic_map = self._clean_map(raw, text, subject, "note", map_warnings)
+        anchor_name = next((n.name for n in raw.nodes if n.id == raw.anchor), raw.topic)
+        for number, section in enumerate(sections[1:], start=2):
+            part_payload = {
+                "kind": "note",
+                "subject": subject,
+                "title": title,
+                "text": section,
+                "max_nodes": self.settings.max_map_nodes,
+                "anchor_hint": anchor_name,
+                "known": [n.name for n in raw.nodes],
+                "part": (number, len(sections)),
+            }
+            try:
+                part, part_warnings = self._call(
+                    "topic_map", TopicMap, P.topic_map_prompt(part_payload),
+                    part_payload, quality.check_map,
+                )
+            except EngineError as exc:
+                if getattr(exc, "transient", False):
+                    raise
+                map_warnings.append(f"map: part {number} of the note could not be read ({exc}).")
+                continue
+            map_warnings.extend(part_warnings)
+            raw = merge_maps(raw, part)
+
+        if len(text) > sum(len(x) for x in sections) + 2 * len(sections):
+            map_warnings.append("map: the note is longer than the engine reads; the end was skipped.")
+
+        topic_map = self._clean_map(
+            raw, text, subject, "note", map_warnings,
+            max_nodes=self.settings.max_note_nodes if len(sections) > 1 else None,
+        )
         self.notes.put(
             note_id,
             {"map": topic_map, "text": text, "subject": subject, "scope": scope},

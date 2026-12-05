@@ -202,7 +202,8 @@ def topic_map_prompt(payload: dict) -> tuple[str, str]:
         )
         highlight_rule = (
             "highlights: phrases that appear VERBATIM in the note, each linked to a node, "
-            "so the UI can make them clickable."
+            "so the UI can make them clickable. Spread them over the WHOLE material, from "
+            "the first paragraph to the last, with at least one in every paragraph."
         )
     else:
         what = (
@@ -214,6 +215,17 @@ def topic_map_prompt(payload: dict) -> tuple[str, str]:
 
     hint = payload.get("anchor_hint")
     hint_line = f"\nThe anchor is: {hint}." if hint else ""
+    part = payload.get("part")
+    if part:
+        hint_line += (
+            f"\nThis is part {part[0]} of {part[1]} of a longer note. Map the concepts in THIS part."
+        )
+    known = payload.get("known") or []
+    if known:
+        hint_line += (
+            "\nConcepts already mapped from earlier parts (reuse these exact names when they "
+            "appear here, and still highlight them): " + ", ".join(known[:60]) + "."
+        )
 
     user = (
         f"SUBJECT: {payload.get('subject', '')}\n"

@@ -40,6 +40,7 @@ const ICON_PATHS = {
     play: `<path d='M7 4.5v15l12.5-7.5z' fill='currentColor'/>`,
     plus: `<path d='M12 5v14M5 12h14'/>`,
     cap: `<path class='f' d='M12 4L2.5 9 12 14l9.5-5z'/><path d='M12 4L2.5 9 12 14l9.5-5zM6.5 11.2v4.6c0 1.4 2.5 3.2 5.5 3.2s5.5-1.8 5.5-3.2v-4.6M21.5 9v5.5'/>`,
+    marker: `<path class='f' d='M4 21h9.5l-2-3H6z'/><path d='M14.5 3.5l6 6-8 8H8.5v-4zM12 6l6 6M8.5 17.5L6 21h7.5'/>`,
     panel: `<rect class='f' x='3.5' y='4' width='6' height='16' rx='2.5'/><rect x='3.5' y='4' width='17' height='16' rx='3'/><path d='M9.5 4v16'/>`,
     out: `<path class='f' d='M4 6a2 2 0 0 1 2-2h5v16H6a2 2 0 0 1-2-2z'/><path d='M11 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M15 8l4 4-4 4M19 12H9'/>`,
     palette: `<path class='f' d='M12 3.5a8.5 8.5 0 1 0 0 17c1.3 0 1.8-1 1.3-2-.6-1.3.2-2.5 1.7-2.5H18a2.5 2.5 0 0 0 2.5-2.5A8.5 8.5 0 0 0 12 3.5z'/><path d='M12 3.5a8.5 8.5 0 1 0 0 17c1.3 0 1.8-1 1.3-2-.6-1.3.2-2.5 1.7-2.5H18a2.5 2.5 0 0 0 2.5-2.5A8.5 8.5 0 0 0 12 3.5z'/><circle cx='8' cy='11' r='1' fill='currentColor'/><circle cx='11' cy='7.5' r='1' fill='currentColor'/><circle cx='15.5' cy='8.5' r='1' fill='currentColor'/>`

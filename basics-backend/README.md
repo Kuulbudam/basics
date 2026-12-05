@@ -57,6 +57,14 @@ marking guide, if given, as reference), each answer is diagnosed, and the missed
 become a Basics flow (`script:{id}`) in the learner's Basics list. Processing runs as the
 `learner_script` background job.
 
+## Long notes
+
+The AI reads a note in parts of `BASICS_MAX_CONTEXT_CHARS` (default 6000) characters, up to
+`BASICS_MAX_NOTE_SECTIONS` parts (default 6). The first part sets the main concept; each later
+part adds its own concepts and highlights, up to `BASICS_MAX_NOTE_NODES` (default 40). Each part
+is one AI call. Notes mapped before this (start only) report `map_partial: true`; rebuilding
+the note (`POST /api/notes/{id}/generate`) reads it again in full.
+
 ## The rule every school relies on
 
 Every row a school owns carries `organization_id`, and every query filters by the signed-in

@@ -46,6 +46,8 @@ class EngineSettings:
     workers: int = 1                # >1 runs independent calls in parallel (API use)
     max_context_chars: int = 6000
     max_map_nodes: int = 14
+    max_note_sections: int = 6       # a long note is read in up to this many parts
+    max_note_nodes: int = 40         # concepts kept for a note read in parts
     mastery_on_correct: bool = True  # build a mastery check even for correct work
     mastery_pass: float = 0.7        # score needed to count as mastered
     cache_items: int = 512
@@ -78,6 +80,8 @@ class EngineSettings:
             workers=max(1, _int("BASICS_WORKERS", 1)),
             max_context_chars=_int("BASICS_MAX_CONTEXT_CHARS", 6000),
             max_map_nodes=_int("BASICS_MAX_MAP_NODES", 14),
+            max_note_sections=max(1, _int("BASICS_MAX_NOTE_SECTIONS", 6)),
+            max_note_nodes=max(1, _int("BASICS_MAX_NOTE_NODES", 40)),
             mastery_on_correct=_bool("BASICS_MASTERY_ON_CORRECT", True),
             mastery_pass=_float("BASICS_MASTERY_PASS", 0.7),
             cache_items=_int("BASICS_CACHE_ITEMS", 512),

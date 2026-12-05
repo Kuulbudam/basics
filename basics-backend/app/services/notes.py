@@ -9,6 +9,7 @@ from app.core.context import Ctx, require_role
 from app.core.db import Conn, Database, dumps, iso, loads, new_id
 from app.core.errors import AppError, bad_request, forbidden, not_found
 from app.engine import EngineError, get_engine
+from app.engine.engine import MAP_VERSION
 from app.engine.schemas import slug
 from app.services import basics as basics_service
 from app.services import jobs
@@ -296,17 +297,31 @@ def _map(row: dict) -> tuple[str, dict, dict]:
         )
     except EngineError as exc:
         raise basics_service.engine_error(exc) from exc
-    return engine_note_id, topic_map.model_dump(), engine.get_note(engine_note_id)
+    map_dict = topic_map.model_dump()
+    map_dict["version"] = MAP_VERSION
+    return engine_note_id, map_dict, engine.get_note(engine_note_id)
 
 
-def ensure_mapped(db: Database, row: dict) -> dict:
-    """The note's exploded view, mapping it with the AI first if needed."""
+def map_is_partial(map_dict: dict | None, body: str) -> bool:
+    """True for a long note mapped before notes were read in parts: its
+    highlights and concepts only cover the start of the note."""
+    if not map_dict:
+        return False
+    limit = get_engine().settings.max_context_chars
+    return map_dict.get("version", 1) < MAP_VERSION and len(body or "") > limit
+
+
+def ensure_mapped(db: Database, row: dict, upgrade: bool = False) -> dict:
+    """The note's exploded view, mapping it with the AI first if needed.
+    With upgrade, a long note mapped the old way (start only) is read again."""
     with db.reader() as c:
         fresh = c.one("SELECT * FROM notes WHERE id = ?", (row["id"],))
         if fresh is None:
             raise not_found("That note was not found.")
         if fresh["engine_note_id"] and fresh["map_json"] and hydrate_note(c, fresh["engine_note_id"]):
-            return loads(fresh["map_json"], {})
+            current = loads(fresh["map_json"], {})
+            if not (upgrade and map_is_partial(current, fresh["body"])):
+                return current
 
     merged = {**row, **fresh}
     body_at_start = fresh["body"]
@@ -351,7 +366,7 @@ def run_note_job(db: Database, note_id: str) -> None:
         return
 
     try:
-        map_dict = ensure_mapped(db, row)
+        map_dict = ensure_mapped(db, row, upgrade=True)
         engine = get_engine()
         engine_note_id = _engine_id(db, note_id)
         # The main concept first, then the rest in the order of the map. Only the
@@ -520,6 +535,7 @@ def get_note(db: Database, ctx: Ctx, note_id: str) -> dict:
         out["meta"] = loads(row["meta_json"], {})
         out["map"] = loads(row["map_json"], None)
         out["can_edit"] = _can_edit(ctx, row)
+        out["map_partial"] = map_is_partial(out["map"], row["body"])
 
         units = c.query("SELECT unit_id, concept FROM basics_units WHERE note_id = ?", (note_id,))
         by_slug = {slug(u["concept"]): u["unit_id"] for u in units}
