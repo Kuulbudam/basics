@@ -300,3 +300,21 @@ input[type=time] {
     border-radius: 18px;
   }
 }
+
+
+/* ======================================================================
+   Redesign: the landing page's design system (bold Archivo type, dark-first
+   colours, lava lamp surfaces) on Atelier's floating-panel layout.
+   Dropdown panel and checkboxes in the new colours.
+   ====================================================================== */
+
+#ddp {
+  border:1px solid var(--ln);
+  border-radius:16px;
+  background:var(--sf);
+}
+
+input[type=checkbox]:checked {
+  background:var(--crt);
+  border-color:var(--crt);
+}

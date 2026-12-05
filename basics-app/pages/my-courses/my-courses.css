@@ -1,0 +1,7 @@
+/* my-courses.css: styles for the my courses page.
+   Shared pieces (cards, buttons, tables, inputs) live in css/components.css;
+   add rules here only for things that appear on this page alone. */
+
+.lcourse-grid {
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+}

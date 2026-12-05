@@ -76,3 +76,27 @@
 .rs:focus-visible {
   outline: 2px solid var(--crt);
 }
+
+
+/* ======================================================================
+   Redesign: the landing page's design system (bold Archivo type, dark-first
+   colours, lava lamp surfaces) on Atelier's floating-panel layout.
+   Basics roadmap.
+   ====================================================================== */
+
+.rm {
+  background:var(--s2);
+  border-radius:14px;
+  font-weight:600;
+  transition:background .15s;
+}
+
+.rm.on {
+  background:var(--tint);
+  border-left:3px solid var(--crt);
+  color:var(--cr);
+}
+
+.rs.on {
+  border-radius:0 10px 10px 0;
+}

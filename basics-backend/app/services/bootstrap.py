@@ -3,7 +3,7 @@
 from app.core.context import Ctx
 from app.core.db import Database
 from app.services import (
-    assessments, auth, basics, courses, notes, notifications, people, stats,
+    assessments, auth, basics, courses, learner, notes, notifications, people, stats,
 )
 from app.services.orgs import get_org
 
@@ -31,7 +31,7 @@ def status(db: Database, ctx: Ctx) -> dict:
             notes_ = c.query("SELECT id FROM notes WHERE organization_id = ? AND basics_status = 'processing'",
                              (ctx.org_id,))
         else:
-            subs = []
+            subs = [{"id": i} for i in learner.processing_ids(c, ctx.user_id)]
             notes_ = c.query("SELECT id FROM notes WHERE owner_id = ? AND organization_id IS NULL "
                              "AND basics_status = 'processing'", (ctx.user_id,))
         unread = c.scalar("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND is_read = 0",
@@ -46,6 +46,8 @@ def bootstrap(db: Database, ctx: Ctx) -> dict:
     data["notifications"] = notifications.list_notifications(db, ctx)
 
     if ctx.role == "rogue":
+        data["learner_courses"] = learner.list_courses(db, ctx)
+        data["learner_scripts"] = learner.list_scripts(db, ctx)
         data["notes"] = notes.list_notes(db, ctx)
         data["flows"] = basics.list_flows(db, ctx)
         with db.reader() as c:

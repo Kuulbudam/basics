@@ -153,7 +153,7 @@ function basicsList() {
     const ready = FLOWS.filter(f => f.status === 'ready'), all = ready.flatMap(f => f.concepts), mastered = all.filter(c => c.mastered).length;
     const pct = all.length ? Math.round(mastered / all.length * 100) : 0;
     const empty = currentRole === 'rogue'
-        ? `Add a note in <b>My notes</b> and generate a Basics from it. Your Basics will appear here.`
+        ? `Add a note in <b>Threads</b>, or upload a test in <b>Upload scripts</b>. Your Basics will appear here.`
         : `Your Basics will appear here after you submit a test, or when your instructor publishes a lesson note.`;
     const notes = NOTES.filter(n => n.basics_status === 'ready').slice(0, 3);
     return heroHeader('Basics', 'all your Basics', 'Basics', 'Every test and lesson gets a Basics for the concepts to work on.', pct, 'CONCEPTS MASTERED', `${mastered} / ${all.length}`) + `<div class='stack' style='margin-top:18px'>${FLOWS.length ? FLOWS.map(flowRow).join('') : `<div class='card'><p class='sub' style='margin:0'>${empty}</p></div>`}</div><div class='two' style='margin-top:18px'><div class='card hero' style='padding:28px'><b style='font-size:18px'>Ready to prove it?</b><p class='sub'>Finish every concept in a Basics to unlock its mastery check. You will get a real scenario with the key idea taken out, and fix it.</p></div><div class='card'><b>Open a lesson</b>${notes.length ? `<div class='chips' style='margin-top:10px'>${notes.map(n => `<button data-th='${E(n.id)}'>${E(n.title)}</button>`).join('')}</div>` : `<p class='sub'>No lessons yet.</p>`}</div></div>`;

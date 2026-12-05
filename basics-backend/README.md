@@ -37,6 +37,26 @@ Demo accounts all use the password `basics-demo-1` (see the printout from `seed-
     pytest -q                                   # SQLite
     TEST_DATABASE_URL=postgresql://... pytest -q  # PostgreSQL (the test database is wiped)
 
+## Rogue learner space (`/api/learner`)
+
+Learners without a school can organise their own study. Everything here is owned by the
+signed-in rogue learner and is invisible to schools (migration `0003_learner_space`).
+
+    GET    /api/learner/courses              their courses (code, title, note and script counts)
+    POST   /api/learner/courses              {code, title}
+    PUT    /api/learner/courses/{id}         rename
+    DELETE /api/learner/courses/{id}         notes and scripts in it become unsorted
+    GET    /api/learner/scripts              uploaded test scripts and their status
+    POST   /api/learner/scripts              multipart: title, course_id, own_work, files[], guide[]
+    GET    /api/learner/scripts/{id}         one script with its diagnosis
+    POST   /api/learner/scripts/{id}/retry   re-run a failed script
+    DELETE /api/learner/scripts/{id}
+
+Notes take an optional `learner_course_id`. A script is transcribed page by page (with the
+marking guide, if given, as reference), each answer is diagnosed, and the missed concepts
+become a Basics flow (`script:{id}`) in the learner's Basics list. Processing runs as the
+`learner_script` background job.
+
 ## The rule every school relies on
 
 Every row a school owns carries `organization_id`, and every query filters by the signed-in

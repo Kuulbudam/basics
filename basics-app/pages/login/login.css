@@ -56,3 +56,75 @@
 [data-theme="dark"] .err {
   color: #f2b8b5;
 }
+
+
+/* ======================================================================
+   Redesign: the landing page's design system (bold Archivo type, dark-first
+   colours, lava lamp surfaces) on Atelier's floating-panel layout.
+   Sign-in screens.
+   ====================================================================== */
+
+/* ---------- Sign in ---------- */
+
+#login {
+  background:radial-gradient(900px 500px at 50% -10%,var(--tint2),transparent 60%),var(--app);
+}
+
+.lg2 h2, .lg h2 {
+  font-size:clamp(30px,4vw,44px);
+}
+
+.ac {
+  border:0;
+  border-radius:18px;
+  padding:22px;
+  background:var(--sf);
+  transition:background .2s,transform .25s var(--ease);
+}
+
+.ac:hover {
+  background:var(--sfh);
+  transform:translateY(-4px);
+}
+
+.ac b {
+  font-family:var(--disp);
+  font-stretch:110%;
+  font-size:22px;
+  font-weight:800;
+  letter-spacing:-.03em;
+}
+
+#ls1 .acc .ac:nth-child(1) b {
+  color:var(--k1);
+}
+
+#ls1 .acc .ac:nth-child(2) b {
+  color:var(--k2);
+}
+
+#ls1 .acc .ac:nth-child(3) b {
+  color:var(--k3);
+}
+
+#ls1 .acc .ac:nth-child(4) b {
+  color:var(--k4);
+}
+
+.ac.s {
+  background:var(--tint);
+  box-shadow:inset 0 0 0 2px var(--crt);
+}
+
+.card.lg {
+  border-radius:22px;
+  padding:28px;
+}
+
+#login.has-lava {
+  --lb:var(--app);
+}
+
+#login .lava {
+  opacity:.35;
+}

@@ -110,9 +110,9 @@ ${note.map ? `<div style='margin-top:22px'>${mapView(note.map, 'How this lesson 
 // ---------------------------------------------------------------- the lesson list (no lesson chosen)
 function lessonIndex() {
     const byCourse = {};
-    NOTES.forEach(n => { (byCourse[n.course_code || 'My notes'] = byCourse[n.course_code || 'My notes'] || []).push(n); });
+    NOTES.forEach(n => { (byCourse[n.course_code || 'Unsorted'] = byCourse[n.course_code || 'Unsorted'] || []).push(n); });
     const rows = Object.keys(byCourse).sort().map(code => `<div class='card'><b>${E(code)}${byCourse[code][0].course_title ? ' · ' + E(byCourse[code][0].course_title) : ''}</b>${byCourse[code].map(n => `<div class='li'><div><b>${E(n.title)}</b><div class='sub'>${E(n.module || (n.kind === 'personal' ? 'Personal note' : 'Lesson'))} · ${n.concept_count} concepts${n.status === 'draft' ? ' · Draft' : ''}</div></div><button class='btn p' data-note='${E(n.id)}'>Open</button></div>`).join('')}</div>`).join('');
-    return pageHeader(currentRole === 'rogue' ? 'Threads' : 'Lessons', currentRole === 'rogue' ? 'Open one of your notes and pull on any concept.' : 'Open a lesson, then tap any highlighted concept to open its Basics.') + `<div class='stack'>${rows || `<div class='card'><p class='sub' style='margin:0'>${currentRole === 'rogue' ? 'Add a note in <b>My notes</b> to get started.' : 'No lessons are published for your courses yet.'}</p></div>`}</div>`;
+    return pageHeader(currentRole === 'rogue' ? 'Threads' : 'Lessons', currentRole === 'rogue' ? 'Open one of your notes and pull on any concept.' : 'Open a lesson, then tap any highlighted concept to open its Basics.') + `<div class='stack'>${rows || `<div class='card'><p class='sub' style='margin:0'>${currentRole === 'rogue' ? 'Add a note in <b>Threads</b> to get started.' : 'No lessons are published for your courses yet.'}</p></div>`}</div>`;
 }
 
 pages.lecture = () => {

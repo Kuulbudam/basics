@@ -413,3 +413,481 @@
   overflow-wrap: break-word;
   min-width: 0;
 }
+
+
+/* ======================================================================
+   Redesign: the landing page's design system (bold Archivo type, dark-first
+   colours, lava lamp surfaces) on Atelier's floating-panel layout.
+   Cards, buttons, badges, tables, inputs, lava lamp surfaces.
+   ====================================================================== */
+
+/* Brand mark */
+
+.logo {
+  display:inline-flex;
+  align-items:center;
+  gap:9px;
+  font-weight:800;
+  font-size:17px;
+  letter-spacing:-.03em;
+  color:var(--tx);
+}
+
+.logo .mk {
+  width:28px;
+  height:28px;
+  flex:none;
+}
+
+.mk .mc {
+  fill:#000;
+  stroke:rgba(255,255,255,.22);
+  stroke-width:2;
+}
+
+.mk .ma {
+  fill:#fff;
+}
+
+/* ---------- Typography ---------- */
+
+main h1, .lg2 h2, .lg h2, #panel h2 {
+  font-family:var(--disp);
+  font-stretch:118%;
+  font-weight:900;
+  letter-spacing:-.045em;
+  line-height:1.02;
+}
+
+main h1 {
+  font-size:clamp(30px,3.3vw,46px);
+}
+
+.sub {
+  color:var(--mu);
+}
+
+.crumb {
+  font-size:12.5px;
+  color:var(--mu);
+}
+
+.big {
+  font-family:var(--disp);
+  font-stretch:110%;
+  font-weight:800;
+  letter-spacing:-.035em;
+  color:var(--tx);
+}
+
+/* ---------- Cards ---------- */
+
+.card {
+  background:var(--sf);
+  border:1px solid var(--cb);
+  border-radius:16px;
+  padding:20px 22px;
+  box-shadow:var(--sh);
+  transition:background .2s,transform .25s var(--ease);
+}
+
+.card:hover {
+  background:var(--sfh);
+}
+
+.card>b:first-child, .card>.row>b:first-child {
+  font-size:15px;
+  font-weight:700;
+  letter-spacing:-.015em;
+}
+
+.card .sub {
+  font-size:13px;
+}
+
+/* Stat tiles get a colour each, like the landing page cards */
+
+.grid>.card:not(.hero) {
+  position:relative;
+  overflow:hidden;
+}
+
+.grid>.card:nth-child(4n+1) {
+  --k:var(--k1);
+}
+
+.grid>.card:nth-child(4n+2) {
+  --k:var(--k2);
+}
+
+.grid>.card:nth-child(4n+3) {
+  --k:var(--k3);
+}
+
+.grid>.card:nth-child(4n+4) {
+  --k:var(--k4);
+}
+
+.grid>.card:not(.hero)::before {
+  content:'';
+  position:absolute;
+  right:-40px;
+  top:-40px;
+  width:130px;
+  height:130px;
+  border-radius:50%;
+  background:var(--k);
+  opacity:.14;
+  filter:blur(8px);
+  pointer-events:none;
+}
+
+.grid>.card:not(.hero) .big {
+  color:var(--k);
+}
+
+.grid>.card:not(.hero) .mb i {
+  background:var(--k);
+}
+
+.grid>.card:not(.hero):hover {
+  transform:translateY(-3px);
+}
+
+/* Feature cards */
+
+.card.hero, .hero {
+  background:radial-gradient(120% 140% at 100% 0%,color-mix(in srgb,var(--crt) 55%,#7a2cff) 0%,transparent 55%),linear-gradient(135deg,var(--crt),color-mix(in srgb,var(--crt) 40%,#120308));
+  border:0;
+  color:#fff;
+  box-shadow:0 18px 40px color-mix(in srgb,var(--crt) 22%,transparent);
+}
+
+.hero b {
+  font-family:var(--disp);
+  font-stretch:110%;
+  font-weight:800;
+  letter-spacing:-.02em;
+}
+
+.hero .big {
+  color:#fff;
+}
+
+.hero .sub {
+  color:rgba(255,255,255,.82)!important;
+}
+
+.hero .btn {
+  background:#fff!important;
+  color:#111!important;
+  border-color:#fff!important;
+}
+
+.hero .btn:hover {
+  transform:scale(1.04);
+}
+
+.hero .b {
+  background:rgba(0,0,0,.22);
+  color:#fff;
+}
+
+.hero .chips button {
+  background:rgba(0,0,0,.2);
+  border-color:transparent;
+  color:#fff;
+}
+
+.hero .mb {
+  background:rgba(255,255,255,.25);
+}
+
+.hero .mb i {
+  background:#fff;
+}
+
+/* ---------- Buttons ---------- */
+
+.btn {
+  height:36px;
+  padding:0 16px;
+  border-radius:999px;
+  font-size:13.5px;
+  font-weight:700;
+  background:transparent;
+  border:1px solid var(--ln2);
+  color:var(--tx);
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:7px;
+  white-space:nowrap;
+  transition:border-color .15s,background .15s,transform .15s;
+}
+
+.btn:hover {
+  border-color:var(--tx);
+  transform:scale(1.03);
+}
+
+.btn.p {
+  background:var(--tx);
+  color:var(--pn);
+  border-color:var(--tx);
+}
+
+.btn:disabled {
+  opacity:.45;
+  cursor:default;
+  transform:none;
+}
+
+.cta {
+  height:44px;
+  padding:0 22px;
+  border-radius:999px;
+  font-weight:700;
+  font-size:14px;
+  background:var(--crt);
+  color:var(--onc);
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  transition:transform .15s,filter .15s;
+}
+
+.cta:hover {
+  transform:scale(1.04);
+  filter:brightness(1.07);
+}
+
+.cta:disabled {
+  opacity:.45;
+  transform:none;
+}
+
+.btn:active, .cta:active {
+  transform:scale(.98)!important;
+}
+
+/* ---------- Badges, chips ---------- */
+
+.b {
+  font-size:11px;
+  font-weight:700;
+  padding:4px 10px;
+}
+
+.b.ok {
+  background:rgba(111,224,184,.14);
+  color:#1f8a63;
+}
+
+:root[data-theme="dark"] .b.ok {
+  color:#6fe0b8;
+}
+
+.chips button {
+  height:32px;
+  padding:0 14px;
+  font-weight:600;
+  font-size:13px;
+  background:var(--s2);
+  border:0;
+  color:var(--tx);
+  transition:background .15s,transform .15s;
+}
+
+.chips button:hover {
+  background:var(--s3);
+  transform:scale(1.03);
+}
+
+.chips button.on2 {
+  background:var(--tx);
+  color:var(--pn);
+}
+
+.tag {
+  font-weight:700;
+}
+
+/* ---------- Lists, tables, progress ---------- */
+
+.li {
+  padding:13px 0;
+  border-color:var(--ln);
+}
+
+.tb {
+  font-size:13.5px;
+}
+
+.tb th {
+  font-size:11px;
+  font-weight:700;
+  letter-spacing:.08em;
+  text-transform:uppercase;
+  color:var(--fa);
+  padding:10px 12px;
+}
+
+.tb td {
+  padding:13px 12px;
+  border-color:var(--ln);
+}
+
+.tb tr:hover td {
+  background:var(--s2);
+}
+
+.mb, .bar {
+  height:6px;
+  background:var(--s3);
+  border-radius:99px;
+}
+
+.mb i, .bar i {
+  border-radius:99px;
+  background:var(--crt);
+}
+
+.step {
+  border-radius:12px;
+  padding:12px 14px;
+  background:var(--s2);
+  border-color:transparent;
+}
+
+.step.bad {
+  background:var(--tint);
+  border-color:var(--crt);
+}
+
+.alert {
+  border-radius:14px;
+  background:var(--tint);
+  border:0;
+}
+
+.sqb {
+  border-radius:12px;
+  background:linear-gradient(135deg,var(--crt),#7a2cff);
+}
+
+/* ---------- Inputs ---------- */
+
+.ans, .ci, .score, .fl input, .fl select, .lg input, .dd-t, .lg select {
+  border-radius:12px!important;
+  border:1px solid var(--ln2)!important;
+  background:var(--s2)!important;
+  color:var(--tx)!important;
+  transition:border-color .15s,box-shadow .15s;
+}
+
+:root[data-theme="dark"] .ans,
+:root[data-theme="dark"] .ci,
+:root[data-theme="dark"] .score,
+:root[data-theme="dark"] .fl input,
+:root[data-theme="dark"] .lg input,
+:root[data-theme="dark"] .dd-t {
+  border-color:transparent!important;
+}
+
+.ans:focus, .ci:focus, .score:focus, .fl input:focus, .lg input:focus {
+  outline:none;
+  border-color:var(--crt)!important;
+  box-shadow:var(--ring);
+}
+
+.fl {
+  font-weight:600;
+  color:var(--tx2);
+}
+
+#toast {
+  font-weight:600;
+}
+
+#pal {
+  border-radius:18px;
+  background:var(--sf);
+  border-color:var(--ln);
+}
+
+.big, .ring text {
+  font-variant-numeric:tabular-nums;
+}
+
+@media (prefers-reduced-motion:reduce) {
+  * {
+    animation:none!important;
+  }
+}
+
+@keyframes ccIn { from{opacity:.4}to{opacity:1} }
+
+/* List rows that wrap cleanly in narrow columns */
+
+.li.rl {
+  flex-wrap:wrap;
+  row-gap:10px;
+}
+
+.rl-t {
+  flex:1 1 200px;
+  min-width:0;
+}
+
+.rl-t b {
+  display:block;
+}
+
+.rl-a {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  margin-left:auto;
+  flex-wrap:wrap;
+}
+
+/* Back buttons above a page header get room to breathe */
+
+.crumb:has(> .btn) {
+  margin-bottom:26px;
+}
+
+/* =====================================================================
+   Lava lamp surfaces (replace gradients): liquid drawn on a canvas
+   ===================================================================== */
+
+.has-lava {
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
+  background:var(--lb)!important;
+  animation:none!important;
+  --lb:color-mix(in srgb,var(--crt) 45%,#14040a);
+  --l1:var(--crt);
+  --l2:color-mix(in srgb,var(--crt) 55%,#8a3cff);
+  --l3:color-mix(in srgb,var(--crt) 55%,#ffb36b);
+}
+
+.lava {
+  position:absolute;
+  inset:0;
+  z-index:-1;
+  border-radius:inherit;
+  overflow:hidden;
+  pointer-events:none;
+}
+
+.lava canvas {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  display:block;
+}

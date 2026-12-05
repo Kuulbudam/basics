@@ -90,3 +90,113 @@ h1 {
     transition: none!important;
   }
 }
+
+
+/* ======================================================================
+   Redesign: the landing page's design system (bold Archivo type, dark-first
+   colours, lava lamp surfaces) on Atelier's floating-panel layout.
+   Colour tokens (light + dark), type family, focus ring.
+   ====================================================================== */
+
+/* =====================================================================
+   Basics app: same design system as the landing page
+   Floating-panel shell (Atelier), dark-first, Archivo display type
+   ===================================================================== */
+
+:root {
+  --app:#ececee;
+  --pn:#f8f8f9;
+  --bg:#f8f8f9;
+  --sf:#ffffff;
+  --sfh:#ffffff;
+  --s2:#f1f1f3;
+  --s3:#e7e7ea;
+  --tx:#111113;
+  --tx2:#3f3f46;
+  --mu:#71717a;
+  --fa:#a1a1aa;
+  --ln:#e8e8eb;
+  --ln2:#d4d4d8;
+  --cb:#ececee;
+  --side:#ffffff;
+  --onc:#fff;
+  --disp:'Archivo',Inter,system-ui,sans-serif;
+  --ease:cubic-bezier(.2,.8,.2,1);
+  --ring:0 0 0 3px color-mix(in srgb,var(--crt) 30%,transparent);
+  --k1:#e0435f;
+  --k2:#6456f0;
+  --k3:#2f8a68;
+  --k4:#c8501f;
+  --sh:0 1px 2px rgba(17,17,19,.05);
+}
+
+:root[data-theme="dark"] {
+  --app:#000;
+  --pn:#121212;
+  --bg:#121212;
+  --sf:#1c1c1c;
+  --sfh:#232323;
+  --s2:#262626;
+  --s3:#2f2f2f;
+  --tx:#fff;
+  --tx2:#d6d6d6;
+  --mu:#a7a7a7;
+  --fa:#6f6f6f;
+  --ln:#2a2a2a;
+  --ln2:#3e3e3e;
+  --cb:transparent;
+  --side:#121212;
+  --onc:#1a0a0e;
+  --crt:#ff4d6d;
+  --cr:#ff7a93;
+  --tint:rgba(255,77,109,.13);
+  --tint2:rgba(255,77,109,.32);
+  --k1:#ff7a93;
+  --k2:#a99cff;
+  --k3:#6fe0b8;
+  --k4:#ffad8a;
+  --sh:none;
+}
+
+html, body {
+  background:var(--app);
+}
+
+body {
+  font:400 14px/1.55 Inter,system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+}
+
+body::before {
+  background:var(--app);
+}
+
+::selection {
+  background:var(--tint2);
+}
+
+:focus-visible {
+  outline:none!important;
+  box-shadow:var(--ring);
+  border-radius:8px;
+}
+
+/* =====================================================================
+   v3: one type family, zoomed-out collapsible sidebar, duotone icons,
+   moving gradients, more breathing room at the top of each page
+   ===================================================================== */
+
+body, button, input, select, textarea {
+  font-family:var(--disp)!important;
+  font-stretch:100%;
+}
+
+body {
+  font-size:14px;
+  letter-spacing:-.005em;
+}
+
+:root:not([data-theme="dark"]) .has-lava {
+  --lb:color-mix(in srgb,var(--crt) 72%,#2a0410);
+}

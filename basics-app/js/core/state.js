@@ -24,9 +24,10 @@ const NAV_ITEMS = {
     ],
     rogue: [
         ['Overview', 'dash'],
+        ['My courses', 'lcourses'],
+        ['Threads', 'notes'],
+        ['Upload scripts', 'lscripts'],
         ['My Basics', 'basics'],
-        ['My notes', 'notes'],
-        ['Threads', 'lecture'],
         ['Profile', 'profile']
     ],
     instructor: [
@@ -58,7 +59,18 @@ const PARENT_PAGE = {
     theory: 'assign',
     subm: 'sublist',
     acform: 'acourse',
-    pdet: 'prog'
+    pdet: 'prog',
+    lcourse: 'lcourses'
+};
+// Menu items shown below the divider in the sidebar.
+const SECONDARY_NAV = ['Notifications', 'Profile', 'Announcements', 'Reports', 'System settings'];
+// Each role's main action, shown as the gradient button at the top of the sidebar:
+// [label, attributes of the button, icon].
+const SIDEBAR_ACTION = {
+    student: ['Continue learning', "data-v='lecture'", 'cap'],
+    rogue: ['Upload a test script', "data-v='lscripts'", 'upload'],
+    instructor: ['New test', "data-v='tcreate'", 'plus'],
+    admin: ['Add course', 'data-nc', 'plus']
 };
 // Page registry. Every file in /pages adds one entry:  V.pageName = () => "<html>".
 const pages = {};

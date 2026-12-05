@@ -356,4 +356,63 @@ MIGRATIONS: list[tuple[str, list[str]]] = [
             "CREATE INDEX ix_files_submission ON submission_files(submission_id)",
         ],
     ),
+    (
+        "0003_learner_space",
+        [
+            # ---------------- a rogue learner's own courses ----------------
+            # Rogue learners have no school, so they cannot use `courses` (which
+            # belongs to an organization). Their courses live here, owned by them.
+            """CREATE TABLE learner_courses (
+                id TEXT PRIMARY KEY,
+                owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                code TEXT NOT NULL DEFAULT '',
+                title TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )""",
+            "CREATE INDEX ix_learner_courses_owner ON learner_courses(owner_id, created_at)",
+            # a rogue learner's note can sit in one of their courses
+            "ALTER TABLE notes ADD COLUMN learner_course_id TEXT REFERENCES learner_courses(id) ON DELETE SET NULL",
+            "CREATE INDEX ix_notes_learner_course ON notes(learner_course_id)",
+            # ---------------- test scripts a rogue learner uploads for a Basics ----------------
+            """CREATE TABLE learner_scripts (
+                id TEXT PRIMARY KEY,
+                owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                learner_course_id TEXT REFERENCES learner_courses(id) ON DELETE SET NULL,
+                title TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'processing',
+                page_count INTEGER NOT NULL DEFAULT 0,
+                guide_count INTEGER NOT NULL DEFAULT 0,
+                transcription TEXT,
+                diagnosis_json TEXT,
+                error TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                CHECK (status IN ('processing', 'ready', 'failed'))
+            )""",
+            "CREATE INDEX ix_learner_scripts_owner ON learner_scripts(owner_id, created_at)",
+            "CREATE INDEX ix_learner_scripts_course ON learner_scripts(learner_course_id)",
+            """CREATE TABLE learner_script_files (
+                id TEXT PRIMARY KEY,
+                script_id TEXT NOT NULL REFERENCES learner_scripts(id) ON DELETE CASCADE,
+                kind TEXT NOT NULL DEFAULT 'page',
+                page_no INTEGER NOT NULL DEFAULT 1,
+                original_name TEXT NOT NULL,
+                storage TEXT NOT NULL DEFAULT 'local',
+                path TEXT NOT NULL,
+                content_type TEXT NOT NULL DEFAULT 'image/jpeg',
+                created_at TEXT NOT NULL,
+                CHECK (kind IN ('page', 'guide'))
+            )""",
+            "CREATE INDEX ix_learner_script_files ON learner_script_files(script_id, kind, page_no)",
+            """CREATE TABLE learner_script_units (
+                script_id TEXT NOT NULL REFERENCES learner_scripts(id) ON DELETE CASCADE,
+                unit_id TEXT NOT NULL REFERENCES basics_units(unit_id) ON DELETE CASCADE,
+                position INTEGER NOT NULL,
+                role TEXT NOT NULL DEFAULT 'component',
+                PRIMARY KEY (script_id, unit_id)
+            )""",
+            "CREATE INDEX ix_learner_script_units_unit ON learner_script_units(unit_id)",
+        ],
+    ),
 ]

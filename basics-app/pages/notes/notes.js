@@ -1,30 +1,40 @@
 // ======================================================================
 // notes.js
-// Rogue learner "My notes": add your own notes and the AI builds an
-// exploded view and a Basics (with a Basics Thread) from them.
+// Rogue learner "Threads": every note they have added, as cards. Filter by
+// course, open a note to read it and follow its concepts (the lecture page),
+// or add a new note. The AI builds an exploded view and a Basics from each.
 // ======================================================================
 
-const basicsChip = n => n.basics_status === 'ready' ? `<span class='b ok'>Ready</span>` : n.basics_status === 'processing' ? `<span class='b'>Building…</span>` : n.basics_status === 'failed' ? `<span class='b' style='color:#b3261e'>Failed</span>` : `<span class='b'>No Basics yet</span>`;
+let threadFilter = 'all';
 
-pages.notes = () => pageHeader('My notes', 'Paste your own notes. Basics finds every key concept, shows how they connect, and builds a lesson Basics.') + `<div class='two'><div class='stack'><div class='card'>${inputField('Title', 'text', '', 'e.g. Photosynthesis notes').replace("<input ", "<input id='nt' maxlength='120' ")}${inputField('Subject', 'text', '', 'e.g. Biology').replace("<input ", "<input id='ns' maxlength='80' ")}<label class='fl'>Your notes<textarea class='ans' id='nb' style='min-height:200px' placeholder='Paste or type your notes here (at least a few sentences).'></textarea></label><p class='sub' style='margin:10px 0 4px'>Or load a file (PDF, .txt or .md)</p><input type='file' id='nf' accept='.pdf,.txt,.md,application/pdf,text/plain,text/markdown'><div style='margin-top:12px'><button class='cta' data-gn>Generate Basics</button></div><div id='nr'></div></div><div class='card'><b>Your notes</b>${NOTES.length ? NOTES.map(n => `<div class='li'><div><b>${E(n.title)}</b><div class='sub'>${E(n.subject || 'No subject')} · ${n.concept_count} key concepts</div></div>${basicsChip(n)}<span style='display:flex;gap:6px'>${n.basics_status === 'ready' ? `<button class='btn' data-open-note='${E(n.id)}'>Open thread</button><button class='btn p' data-nb='${E(n.id)}'>Open Basics</button>` : `<button class='btn' data-ng='${E(n.id)}' ${n.basics_status === 'processing' ? 'disabled' : ''}>Generate</button>`}<button class='btn' data-nd='${E(n.id)}' aria-label='Delete note'>${icon('trash', 16)}</button></span></div>`).join('') : `<p class='sub'>No notes yet. Add your first note on the left.</p>`}</div></div><div class='card hero'><b>How it works</b><p class='sub'>The AI maps every element in your note around its main concept. Tap any concept to open its Basics: what it is, how it connects, how it is used, and a mastery question.</p></div></div>`;
+const basicsChip = n => n.basics_status === 'ready' ? `<span class='b ok'>Ready</span>` : n.basics_status === 'processing' ? `<span class='b'>Finding key concepts…</span>` : n.basics_status === 'failed' ? `<span class='b' style='color:#e5484d'>Failed</span>` : `<span class='b'>No Basics yet</span>`;
+
+const noteCard = n => {
+    const course = learnerCourse(n.learner_course_id);
+    return `<div class='card rnc'><span class='row' style='justify-content:space-between;align-items:center'><span class='b'>${E(course ? (course.code || course.title) : 'Unsorted')}</span>${basicsChip(n)}</span>
+<button class='rnc-open' data-open-note='${E(n.id)}'><b class='rnc-t'>${E(n.title)}</b><span class='sub rnc-x'>${n.concept_count ? `${n.concept_count} key concepts` : n.basics_status === 'processing' ? 'Basics is reading this note.' : 'Open it to read and follow its concepts.'}</span></button>
+<span class='row rnc-foot'><span class='sub'>${fmtDay(n.created_at || n.updated_at)}</span><span style='display:flex;gap:6px'>${n.basics_status === 'ready' ? `<button class='btn' data-nb='${E(n.id)}'>Open Basics</button>` : `<button class='btn' data-ng='${E(n.id)}' ${n.basics_status === 'processing' ? 'disabled' : ''}>Build Basics</button>`}<button class='btn' data-nd='${E(n.id)}' aria-label='Delete note'>${icon('trash', 16)}</button></span></span></div>`;
+};
+
+pages.notes = () => {
+    const shown = NOTES.filter(n => threadFilter === 'all' || (threadFilter === 'none' ? !n.learner_course_id : n.learner_course_id === threadFilter));
+    const chip = (id, label) => `<button class='${threadFilter === id ? 'on2' : ''}' data-tf='${E(id)}'>${E(label)}</button>`;
+    return pageHeader('Threads', 'Your notes. Open one to read it and follow its concepts.', `<button class='cta' data-ln-add>${icon('plus', 16)} New note</button>`)
+        + (addingNote ? `<div style='margin-bottom:14px'>${noteForm()}</div>` : '')
+        + `<div class='chips' style='margin-bottom:16px'>${chip('all', 'All courses')}${LEARNER_COURSES.map(c => chip(c.id, c.code || c.title)).join('')}${NOTES.some(n => !n.learner_course_id) ? chip('none', 'Unsorted') : ''}</div>`
+        + (shown.length
+            ? `<div class='grid rnc-grid'>${shown.map(noteCard).join('')}</div>`
+            : `<div class='card'><b>${NOTES.length ? 'No notes in this course yet' : 'No notes yet'}</b><p class='sub'>Add a note and Basics maps every key concept in it, then builds a lesson Basics.</p><button class='cta' data-ln-add>${icon('plus', 16)} Add a note</button></div>`);
+};
 
 document.addEventListener('click', async e => {
     const t = e.target;
     let x;
     if (currentPage !== 'notes')
         return;
-    if (t.closest('[data-gn]')) {
-        const title = $('#nt').value.trim(), body = $('#nb').value.trim(), subject = $('#ns').value.trim();
-        if (!title || !body) {
-            toast('Add a title and your notes first');
-            return;
-        }
-        const btn = t.closest('[data-gn]');
-        btn.disabled = true;
-        const r = await attempt(() => api.post('/api/notes', { title, body, subject, generate: true }), { success: 'Building your Basics…' });
-        btn.disabled = false;
-        if (r)
-            await refreshData();
+    if (x = t.closest('[data-tf]')) {
+        threadFilter = x.dataset.tf;
+        redraw();
         return;
     }
     if (x = t.closest('[data-ng]')) {
@@ -37,20 +47,6 @@ document.addEventListener('click', async e => {
             await refreshData();
         return;
     }
-    if (x = t.closest('[data-nb]')) {
+    if (x = t.closest('[data-nb]'))
         openLessonBasics(x.dataset.nb);
-        return;
-    }
-    if (x = t.closest('[data-open-note]')) {
-        showPage('lecture');
-        openNote(x.dataset.openNote);
-    }
-});
-
-document.addEventListener('change', async e => {
-    const f = e.target;
-    if (f.id !== 'nf' || !f.files || !f.files[0])
-        return;
-    await importNoteFile(f.files[0], '#nb', '#nt');
-    f.value = '';
 });

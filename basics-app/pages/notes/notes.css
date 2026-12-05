@@ -1,0 +1,59 @@
+/* notes.css: Threads: note cards. */
+
+/* Rogue learner: note cards and lesson side column */
+
+.rnc {
+  display:grid;
+  gap:8px;
+  text-align:left;
+  cursor:pointer;
+  width:100%;
+  color:var(--tx);
+  font:inherit;
+  align-content:start;
+}
+
+.rnc:hover {
+  transform:translateY(-3px);
+}
+
+.rnc-t {
+  font-size:18px;
+  font-stretch:110%;
+  font-weight:800;
+  letter-spacing:-.025em;
+  margin-top:6px;
+}
+
+.rnc-x {
+  display:-webkit-box;
+  -webkit-line-clamp:2;
+  -webkit-box-orient:vertical;
+  overflow:hidden;
+}
+
+.rnc-grid {
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+}
+
+.rnc .rnc-open {
+  all: unset;
+  display: grid;
+  gap: 6px;
+  cursor: pointer;
+  border-radius: 10px;
+}
+
+.rnc .rnc-open:focus-visible {
+  box-shadow: var(--ring);
+}
+
+.rnc .rnc-open:hover .rnc-t {
+  color: var(--cr);
+}
+
+.rnc-foot {
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 6px;
+}
