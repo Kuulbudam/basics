@@ -59,10 +59,13 @@ def send_email(settings: AppSettings, to: str, subject: str, body: str, *, secre
         if settings.production:
             raise MailError("Email is not configured (BASICS_SMTP_HOST).")
         # Development only: show the email in the log so it can be tested without a mail server.
-        # Any secret in it (a sign-in code, a temporary password) is hidden.
-        shown = body.replace(secret, "[hidden]") if secret else body
-        logger.warning("EMAIL (not sent, SMTP not configured) to=%s subject=%s body=%s",
-                       _safe(to), _safe(subject), _safe(shown, 2000))
+        # An email that carries a secret (sign-in code, temporary password) is never logged.
+        if secret:
+            logger.warning("EMAIL (not sent, SMTP not configured) to=%s subject=%s (body not logged: it holds a secret)",
+                           _safe(to), _safe(subject))
+        else:
+            logger.warning("EMAIL (not sent, SMTP not configured) to=%s subject=%s body=%s",
+                           _safe(to), _safe(subject), _safe(body, 2000))
         return
 
     message = EmailMessage()
