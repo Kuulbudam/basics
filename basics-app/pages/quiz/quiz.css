@@ -1,0 +1,40 @@
+/* quiz.css: Quiz answer tiles (visible in light and dark). */
+
+/* Answer tiles inside cards (quiz options): visible edge in light and dark */
+
+.card .ac {
+  background:var(--s2);
+  border:1.5px solid var(--ln2);
+  border-radius:14px;
+  padding:16px 18px;
+  transition:border-color .15s,background .15s,transform .2s var(--ease);
+}
+
+.card .ac b {
+  color:var(--tx)!important;
+  font-family:var(--disp);
+  font-stretch:104%;
+  font-size:15px!important;
+  font-weight:600;
+  letter-spacing:-.01em;
+}
+
+.card .ac:hover {
+  border-color:var(--mu);
+  background:var(--s3);
+  transform:translateY(-2px);
+}
+
+.card .ac.s {
+  border-color:var(--crt);
+  background:var(--tint);
+  box-shadow:inset 0 0 0 1px var(--crt);
+}
+
+.card .ac.s b {
+  color:var(--cr)!important;
+}
+
+.card .ac:focus-visible {
+  box-shadow:var(--ring);
+}

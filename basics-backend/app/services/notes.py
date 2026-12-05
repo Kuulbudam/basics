@@ -29,9 +29,11 @@ MAX_TITLE = 200
 # ---------------------------------------------------------------- access
 
 _SELECT = (
-    "SELECT n.*, c.code AS course_code, c.title AS course_title, c.instructor_id AS course_instructor, "
+    "SELECT n.*, COALESCE(c.code, lc.code) AS course_code, COALESCE(c.title, lc.title) AS course_title, "
+    "c.instructor_id AS course_instructor, "
     "u.name AS owner_name, COALESCE(np.done, 0) AS lesson_done FROM notes n "
     "LEFT JOIN courses c ON c.id = n.course_id "
+    "LEFT JOIN learner_courses lc ON lc.id = n.learner_course_id AND lc.owner_id = n.owner_id "
     "JOIN users u ON u.id = n.owner_id "
     "LEFT JOIN note_progress np ON np.note_id = n.id AND np.user_id = ? "
 )
@@ -98,6 +100,7 @@ def summary(row: dict) -> dict:
         "id": row["id"], "title": row["title"], "subject": row["subject"],
         "module": row["module"], "position": row["position"], "kind": row["kind"],
         "status": row["status"], "course_id": row["course_id"],
+        "learner_course_id": row.get("learner_course_id"), "created_at": row.get("created_at"),
         "course_code": row.get("course_code") or "", "course_title": row.get("course_title") or "",
         "owner_name": row.get("owner_name") or "", "basics_status": row["basics_status"],
         "basics_error": row.get("basics_error"), "updated_at": row["updated_at"],
@@ -135,6 +138,7 @@ def create_note(
     title: str,
     body: str,
     course_id: str | None = None,
+    learner_course_id: str | None = None,
     subject: str = "",
     module: str = "",
     status: str = "draft",
@@ -161,14 +165,19 @@ def create_note(
 
     with db.tx() as c:
         _check_course(c, ctx, course_id)
+        own_course = None
+        if ctx.role == "rogue" and learner_course_id:
+            from app.services import learner
+
+            own_course = learner.check_note_course(c, ctx, learner_course_id)
         position = c.scalar(
             "SELECT COALESCE(MAX(position), 0) + 1 FROM notes WHERE course_id = ?", (course_id,)
         ) if course_id else 0
         c.execute(
-            "INSERT INTO notes (id, organization_id, owner_id, course_id, kind, title, subject, module, "
-            "position, body, status, meta_json, created_at, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (note_id, ctx.org_id, ctx.user_id, None if ctx.role == "rogue" else course_id,
+            "INSERT INTO notes (id, organization_id, owner_id, course_id, learner_course_id, kind, title, subject, "
+            "module, position, body, status, meta_json, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (note_id, ctx.org_id, ctx.user_id, None if ctx.role == "rogue" else course_id, own_course,
              "personal" if ctx.role == "rogue" else "lesson", title, (subject or "").strip(),
              (module or "").strip(), position, body,
              "published" if ctx.role == "rogue" else status, dumps(meta or {}), iso(), iso()),
@@ -200,6 +209,7 @@ def update_note(
     module: str | None = None,
     status: str | None = None,
     meta: dict | None = None,
+    learner_course_id: str | None = None,
 ) -> dict:
     notify_students = False
 
@@ -223,6 +233,11 @@ def update_note(
             setf("module", module.strip())
         if meta is not None:
             setf("meta_json", dumps({**loads(row["meta_json"], {}), **meta}))
+        if learner_course_id is not None and ctx.role == "rogue":
+            # "" files the note as unsorted; an id moves it into that course
+            from app.services import learner
+
+            setf("learner_course_id", learner.check_note_course(c, ctx, learner_course_id or None))
         if status is not None and ctx.role != "rogue":
             if status not in ("draft", "published"):
                 raise bad_request("Status must be draft or published.")

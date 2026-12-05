@@ -18,6 +18,7 @@ class NoteBody(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     body: str = Field(min_length=1, max_length=60000)
     course_id: str | None = Field(default=None, max_length=64)
+    learner_course_id: str | None = Field(default=None, max_length=64)
     subject: str = Field(default="", max_length=120)
     module: str = Field(default="", max_length=120)
     status: str = Field(default="draft", max_length=20)
@@ -27,6 +28,7 @@ class NoteBody(BaseModel):
 
 class NoteUpdate(BaseModel):
     title: str | None = Field(default=None, max_length=200)
+    learner_course_id: str | None = Field(default=None, max_length=64)
     body: str | None = Field(default=None, max_length=60000)
     subject: str | None = Field(default=None, max_length=120)
     module: str | None = Field(default=None, max_length=120)

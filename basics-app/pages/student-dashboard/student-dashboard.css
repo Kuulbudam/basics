@@ -1,0 +1,107 @@
+/* student-dashboard.css: Overview: active course card and the streak banner. */
+
+/* Active course card: same anatomy as the other cards */
+
+.cc3 {
+  animation:ccIn .35s var(--ease);
+}
+
+.cc3-nav {
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+
+.cc3-nav .btn {
+  width:32px;
+  height:32px;
+  padding:0;
+}
+
+.cc3-id {
+  display:flex;
+  align-items:baseline;
+  gap:10px;
+  flex-wrap:wrap;
+  margin:14px 0 16px;
+}
+
+.cc3-code {
+  font-stretch:104%;
+  font-weight:650;
+  font-size:19px;
+  letter-spacing:-.03em;
+}
+
+.cc3-stats {
+  display:flex;
+  align-items:flex-end;
+  gap:32px;
+  flex-wrap:wrap;
+  margin-bottom:14px;
+}
+
+.cc3-stats .big {
+  font-size:21px;
+  margin-top:2px;
+}
+
+.cc3-stats>div:first-child .big {
+  color:var(--k1);
+}
+
+.cc3-stats .big .sub {
+  font-size:13px;
+  font-family:inherit;
+  font-weight:500;
+  letter-spacing:0;
+}
+
+.cc3-stats .btn.p {
+  margin-left:auto;
+}
+
+/* 15 day streak: a flame-like lava banner in the chosen accent colour */
+
+.card.streak.has-lava {
+  --lb:color-mix(in srgb,var(--crt) 28%,#0d0305);
+  --l1:var(--crt);
+  --l2:color-mix(in srgb,var(--crt) 60%,#ffb36b);
+  --l3:color-mix(in srgb,var(--crt) 35%,#ffe7a3);
+  color:#fff;
+  border:0;
+  padding:22px 24px;
+}
+
+:root:not([data-theme="dark"]) .card.streak.has-lava {
+  --lb:color-mix(in srgb,var(--crt) 55%,#160407);
+}
+
+.card.streak>*:not(.lava) {
+  position:relative;
+}
+
+.card.streak .sub {
+  color:rgba(255,255,255,.82)!important;
+}
+
+.card.streak .li {
+  border:0;
+  padding-top:6px;
+}
+
+.card.streak b {
+  font-family:var(--disp);
+  font-stretch:104%;
+  font-weight:700;
+  font-size:clamp(20px,1.9vw,26px);
+  letter-spacing:-.025em;
+  line-height:1.05;
+  color:#fff;
+}
+
+.card.streak .b {
+  background:rgba(0,0,0,.28);
+  color:#fff;
+  backdrop-filter:blur(4px);
+}

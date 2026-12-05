@@ -6,6 +6,8 @@
 // ======================================================================
 
 let ME = null, SCHOOL = null, DASH = {}, STATS = {}, INSTRUCTORS = [];
+// A rogue learner's own courses and uploaded test scripts (see pages/my-courses, pages/my-scripts).
+let LEARNER_COURSES = [], LEARNER_SCRIPTS = [];
 
 // ---------------------------------------------------------------- dates
 const parseWhen = iso => iso ? new Date(iso) : null;
@@ -62,6 +64,8 @@ function hydrate(d) {
 
     NOTES = d.notes || [];
     FLOWS = d.flows || [];
+    LEARNER_COURSES = d.learner_courses || [];
+    LEARNER_SCRIPTS = d.learner_scripts || [];
     // Anything loaded earlier may now be out of date.
     UNITS = {};
     NOTE_DATA = {};
@@ -72,3 +76,4 @@ const courseById = id => SCHOOL_COURSES.find(c => c.id === id);
 const courseByCode = code => SCHOOL_COURSES.find(c => c.c === code);
 const testById = id => TEST_DATA[id];
 const unreadCount = () => NOTIFICATIONS.filter(n => n[4]).length;
+const learnerCourse = id => LEARNER_COURSES.find(c => c.id === id);

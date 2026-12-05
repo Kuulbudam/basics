@@ -35,10 +35,11 @@ async function refreshData({ draw = true } = {}) {
 }
 
 // ---------------------------------------------------------------- background work
-const isBusy = () => SUBMISSIONS.some(s => s[4] === 'processing') || NOTES.some(n => n.basics_status === 'processing');
+const isBusy = () => SUBMISSIONS.some(s => s[4] === 'processing') || NOTES.some(n => n.basics_status === 'processing')
+    || LEARNER_SCRIPTS.some(s => s.status === 'processing');
 
 // Pages that are safe to re-draw automatically (they have no half-typed forms).
-const AUTO_REDRAW = ['sublist', 'tlist', 'lectures', 'notes', 'assign', 'inst', 'upl', 'alerts'];
+const AUTO_REDRAW = ['sublist', 'tlist', 'lectures', 'notes', 'assign', 'inst', 'upl', 'alerts', 'lcourses', 'lcourse', 'lscripts'];
 
 // While something is processing, ask the server a cheap question every few
 // seconds ("what is still processing?") and reload everything only when the

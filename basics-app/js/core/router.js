@@ -4,13 +4,61 @@
 // ======================================================================
 
 // ---- Sidebar menu (rebuilt on every page change) ----
-function renderSidebar() {
-    $('#app').classList.toggle('nolsb', currentPage === 'lecture');
-    $('#side').innerHTML = `<h2>Basics</h2><div class='sub' style='margin:0 6px 14px'>${ROLE_LABELS[currentRole]}${typeof SCHOOL !== 'undefined' && SCHOOL ? ' · ' + escapeHtml(SCHOOL.name) : ''}</div><ul>${NAV_ITEMS[currentRole].map(n => {
-        const on = n[1] && n[1] === (PARENT_PAGE[currentPage] || currentPage);
-        return `<li class='n'><button class='nv${on ? ' on' : ''}' ${n[1] ? `data-v='${n[1]}'` : 'disabled'} aria-label='${n[0]}' ${on ? 'aria-current=page' : ''}><span class='ic'>${icon(NAV_ICONS[n[0]] || 'grid')}</span><span class='lb'>${n[0]}${n[1] ? '' : ' <small>(soon)</small>'}</span></button></li>`;
-    }).join('')}</ul>`;
+// Atelier-style floating panel: brand, the role's main action, the menu, a
+// divider, secondary items, then the person and quick controls at the bottom.
+// It collapses to a narrow icon rail (remembered in this browser).
+let sidebarRail = false;
+try {
+    sidebarRail = localStorage.getItem('basics-rail') === '1';
 }
+catch (e) { /* storage can be blocked */ }
+
+function renderSidebar() {
+    const noSidebar = currentPage === 'lecture';
+    $('#app').classList.toggle('nolsb', noSidebar);
+    document.body.classList.toggle('nolsb', noSidebar);
+    $('#app').classList.toggle('rail', sidebarRail);
+    document.body.classList.toggle('rail', sidebarRail);
+    const items = NAV_ITEMS[currentRole], main = items.filter(n => !SECONDARY_NAV.includes(n[0])), extra = items.filter(n => SECONDARY_NAV.includes(n[0]));
+    const action = SIDEBAR_ACTION[currentRole], dark = rootEl.dataset.theme === 'dark';
+    const who = (typeof ME !== 'undefined' && ME) ? ME : { name: ROLE_LABELS[currentRole] };
+    const whoLine = currentRole === 'student' && who.level ? who.level + ' level' : (typeof SCHOOL !== 'undefined' && SCHOOL ? SCHOOL.name : ROLE_LABELS[currentRole]);
+    const item = n => {
+        const on = n[1] && n[1] === (PARENT_PAGE[currentPage] || currentPage), unread = n[0] === 'Notifications' ? unreadCount() : 0;
+        return `<li class='n'><button class='nv${on ? ' on' : ''}' ${n[1] ? `data-v='${n[1]}'` : 'disabled'} aria-label='${n[0]}' title='${n[0]}' ${on ? 'aria-current=page' : ''}><span class='ic'>${icon(NAV_ICONS[n[0]] || 'grid')}</span><span class='lb'>${n[0]}${n[1] ? '' : ' <small>(soon)</small>'}</span>${unread ? `<span class='bd'>${unread}</span>` : ''}</button></li>`;
+    };
+    $('#side').innerHTML = `<div class='sbx-top'>${brandMark()}<span class='sbx-brand lb'>Basics</span><button class='sbx-tg' data-rail aria-label='${sidebarRail ? 'Expand' : 'Collapse'} sidebar' title='${sidebarRail ? 'Expand' : 'Collapse'} sidebar' aria-expanded='${!sidebarRail}'>${icon('panel')}</button></div><div class='sbx-role'>${ROLE_LABELS[currentRole]}</div>
+${action ? `<button class='sbx-create' ${action[1]} aria-label='${action[0]}' title='${action[0]}'><span class='tile'>${icon(action[2], 16)}</span><span class='lb'>${action[0]}</span></button>` : ''}
+<div class='sbx-lab'>Menu</div><ul>${main.map(item).join('')}</ul>${extra.length ? `<div class='sbx-sep'></div><ul>${extra.map(item).join('')}</ul>` : ''}
+<div class='sbx-bottom'><div class='sbx-me' title='${E(who.name)}'><span class='sbx-av'>${E(initialsOf(who.name).slice(0, 1))}</span><span class='lb'><b>${E(who.name)}</b><small>${E(whoLine)}</small></span></div>
+<div class='sbx-icons'><button data-sbm aria-label='Switch light or dark mode' title='Light or dark mode'>${icon(dark ? 'sun' : 'moon')}</button><button data-sba aria-label='Switch theme colour' title='Theme colour'>${icon('palette')}</button><button data-out aria-label='Sign out' title='Sign out'>${icon('out')}</button></div></div>`;
+}
+
+document.addEventListener('click', e => {
+    const t = e.target;
+    if (t.closest('[data-rail]')) {
+        sidebarRail = !sidebarRail;
+        try {
+            localStorage.setItem('basics-rail', sidebarRail ? '1' : '0');
+        }
+        catch (x) { /* ignore */ }
+        renderSidebar();
+        const b = $('[data-rail]');
+        if (b)
+            b.focus();
+        return;
+    }
+    // The sidebar's theme buttons drive the header controls (one source of truth).
+    if (t.closest('[data-sbm]')) {
+        window.themeOrigin = t.closest('[data-sbm]');  // reveal grows from this button
+        $('header [data-mode]').click();
+        return;
+    }
+    if (t.closest('[data-sba]')) {
+        e.stopPropagation();
+        $('header [data-acc]').click();
+    }
+});
 
 // ---- Navigation history for the back / forward buttons ----
 const navHistory = [], historyState = { p: -1, nb: false }, updateHistoryButtons = () => {
@@ -44,7 +92,7 @@ function setRole(r) {
     navHistory.length = 0;
     historyState.p = -1;
     currentRole = r;
-    $('#role').textContent = ROLE_LABELS[r] + (typeof ME !== 'undefined' && ME ? ' · ' + ME.name : '');
+    $('#role').textContent = ROLE_LABELS[r];
     showPage(DEFAULT_PAGE[r]);
 }
 // Re-draw one page in place (after its data changed).

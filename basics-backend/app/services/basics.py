@@ -159,6 +159,12 @@ def list_flows(db: Database, ctx: Ctx) -> list[dict]:
                     "submission_id": s["submission_id"], "created_at": s["created_at"],
                 })
 
+        # ---- Test Basics a rogue learner built from their own uploaded scripts
+        if ctx.role == "rogue":
+            from app.services import learner
+
+            flows += learner.script_flows(c, ctx, progress_for, _percent)
+
         # ---- Lesson Basics (built from notes)
         for n in notes_service.visible_note_rows(c, ctx):
             if n["basics_status"] == "none":

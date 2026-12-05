@@ -7,6 +7,12 @@
 // Fill in the two full-screen overlays (their markup lives in their page files).
 $('#land').innerHTML = renderLanding();
 $('#login').innerHTML = renderLogin();
+// Put the Basics logo in front of every wordmark, then start the landing page motion.
+document.querySelectorAll('.logo').forEach(l => {
+    if (!l.querySelector('.mk'))
+        l.insertAdjacentHTML('afterbegin', brandMark());
+});
+startLanding();
 // Header: back / forward button icons.
 $('[data-hb]').innerHTML = icon('left', 22);
 $('[data-hf]').innerHTML = icon('right', 22);
