@@ -89,7 +89,9 @@ async function startSession({ loaded = false } = {}) {
         await loadAll();
     $('#login').style.display = 'none';
     $('#land').style.display = 'none';
+    Object.keys(SC).forEach(k => delete SC[k]);       // school page data belongs to the last person
     setRole(ME.role);
+    checkReturnedPayment();
     lastProcessing = '';
     lastUnread = -1;
     if (ME.must_change_password)

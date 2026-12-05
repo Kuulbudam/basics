@@ -1,0 +1,34 @@
+/* Parent home, fees and report cards (phome, pfees, pres) */
+
+.pkids {
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(320px,1fr));
+  gap:16px;
+  margin-bottom:16px;
+}
+
+.pkid-h { display:flex; gap:14px; align-items:center; }
+
+.pkid-s {
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:10px;
+  margin:16px 0 4px;
+  padding:14px;
+  border-radius:14px;
+  background:var(--s2);
+}
+
+.pkid-s > div { display:grid; gap:2px; }
+.pkid-s b { font-size:18px; }
+
+.pask { max-width:760px; }
+
+.pask-a {
+  margin:14px 0 4px;
+  font-size:15.5px;
+  line-height:1.6;
+}
+
+.pfee { margin-bottom:16px; max-width:760px; }
+.pfee-pay input { min-width:180px; }

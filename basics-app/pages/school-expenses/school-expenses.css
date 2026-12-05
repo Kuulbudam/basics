@@ -1,0 +1,26 @@
+/* Expenses (sfin) */
+
+.scat {
+  display:grid;
+  grid-template-columns:150px 1fr 90px;
+  gap:12px;
+  align-items:center;
+  padding:8px 0;
+  font-size:14px;
+}
+
+.scat b { text-align:right; font-variant-numeric:tabular-nums; }
+
+.scat-b {
+  height:10px;
+  border-radius:999px;
+  background:var(--s2);
+  overflow:hidden;
+}
+
+.scat-b i {
+  display:block;
+  height:100%;
+  border-radius:inherit;
+  background:var(--crt);
+}

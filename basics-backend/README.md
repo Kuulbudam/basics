@@ -78,6 +78,25 @@ endpoint answers `enabled: false` and the page shows nothing. Each search costs 
 10,000 free daily units, so results are cached per query for 14 days (`video_searches`), searches
 are capped at 90 a day, and the page only asks when the reader scrolls near a module.
 
+## School administration (`/api/school`)
+
+Staff (`staff`) and parent (`parent`) accounts, custom roles, fees, payroll, attendance, results
+and the school-office modules. See `docs/SCHOOL.md` for the full guide. In short:
+
+- `app/school/permissions.py`: the modules, role templates and the permission check. Roles are
+  named freely by each school; code only checks module levels (view, edit, approve) and scope.
+- `app/school/core.py`: roles, staff and parent accounts, classes, terms, announcements, audit log.
+- `app/school/money.py`: fees, invoices, discounts, payments, Paystack, debtors, expenses, payroll.
+- `app/school/academics.py`: registers, scores, broadsheets, report cards, AI comment drafts.
+- `app/school/records.py`: admissions, leave, store, library, welfare, boarding, transport, gate,
+  maintenance and timetable, all defined once and stored in `school_records`.
+- `app/school/overview.py`, `parents.py`, `ai.py`: the school overview and briefing, the parent
+  portal and assistant, and the AI writing helper (falls back to templates without an AI key).
+
+Online payment needs `BASICS_PAYSTACK_SECRET_KEY`, and each school's Paystack subaccount code in its
+settings as `paystack_subaccount` so money settles straight into the school's bank account. Point
+Paystack's webhook at `https://<your domain>/api/school/paystack/webhook`.
+
 ## The rule every school relies on
 
 Every row a school owns carries `organization_id`, and every query filters by the signed-in

@@ -8,7 +8,41 @@ TENANCY: every school-owned table carries organization_id. A user whose
 role is 'rogue' has no organization; the CHECK on users enforces that
 invariant in the database itself, not only in application code."""
 
-MIGRATIONS: list[tuple[str, list[str]]] = [
+ACCOUNT_ROLES = ("student", "instructor", "admin", "rogue", "staff", "parent")
+
+
+def _widen_user_roles(c, kind: str) -> None:
+    """Allow the 'staff' and 'parent' account types on users.role.
+
+    PostgreSQL: drop the old CHECK on role (whatever it was named) and add the
+    new one. SQLite cannot alter a CHECK, so the stored table definition is
+    edited in place, as SQLite's documentation describes for constraint changes."""
+    roles = ", ".join(f"'{r}'" for r in ACCOUNT_ROLES)
+    if kind == "postgres":  # pragma: no cover - exercised against PostgreSQL in CI
+        c.execute(
+            "DO $do$ DECLARE r record; BEGIN "
+            "FOR r IN SELECT conname FROM pg_constraint WHERE conrelid = 'users'::regclass "
+            "AND contype = 'c' AND position('instructor' in pg_get_constraintdef(oid)) > 0 "
+            "AND position('organization_id' in pg_get_constraintdef(oid)) = 0 LOOP "
+            "EXECUTE 'ALTER TABLE users DROP CONSTRAINT ' || quote_ident(r.conname); "
+            "END LOOP; END $do$"
+        )
+        c.execute(f"ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ({roles}))")
+        return
+    old = "CHECK (role IN ('student', 'instructor', 'admin', 'rogue'))"
+    new = f"CHECK (role IN ({roles}))"
+    row = c.one("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'")
+    if not row or old not in row["sql"]:
+        return
+    version = c.scalar("PRAGMA schema_version")
+    c.execute("PRAGMA writable_schema = ON")
+    c.execute("UPDATE sqlite_master SET sql = ? WHERE type = 'table' AND name = 'users'",
+              (row["sql"].replace(old, new),))
+    c.execute(f"PRAGMA schema_version = {int(version) + 1}")
+    c.execute("PRAGMA writable_schema = OFF")
+
+
+MIGRATIONS: list[tuple[str, list]] = [
     (
         "0001_init",
         [
@@ -425,6 +459,266 @@ MIGRATIONS: list[tuple[str, list[str]]] = [
                 results_json TEXT NOT NULL,
                 fetched_at TEXT NOT NULL
             )""",
+        ],
+    ),
+    (
+        "0005_school_system",
+        [
+            _widen_user_roles,
+            # ---------------- roles and permissions ----------------
+            # A role's name is free text chosen by the school; what it may do is
+            # permissions_json: {module: level} with level 1 view, 2 edit, 3 approve.
+            """CREATE TABLE school_roles (
+                id TEXT PRIMARY KEY,
+                organization_id TEXT NOT NULL REFERENCES organizations(id),
+                name TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                template TEXT NOT NULL DEFAULT '',
+                permissions_json TEXT NOT NULL DEFAULT '{}',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                UNIQUE (organization_id, name)
+            )""",
+            # scope: '' whole school, 'section:<name>' or 'class:<class id>'
+            """CREATE TABLE staff_roles (
+                user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                role_id TEXT NOT NULL REFERENCES school_roles(id) ON DELETE CASCADE,
+                scope TEXT NOT NULL DEFAULT '',
+                PRIMARY KEY (user_id, role_id)
+            )""",
+            "CREATE INDEX ix_staff_roles_role ON staff_roles(role_id)",
+            """CREATE TABLE staff_profiles (
+                user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                organization_id TEXT NOT NULL REFERENCES organizations(id),
+                staff_no TEXT NOT NULL DEFAULT '',
+                phone TEXT NOT NULL DEFAULT '',
+                job_title TEXT NOT NULL DEFAULT '',
+                employment_type TEXT NOT NULL DEFAULT 'Full-time',
+                date_employed TEXT NOT NULL DEFAULT '',
+                next_of_kin TEXT NOT NULL DEFAULT '',
+                bank_name TEXT NOT NULL DEFAULT '',
+                bank_account TEXT NOT NULL DEFAULT '',
+                basic_salary_kobo INTEGER NOT NULL DEFAULT 0,
+                allowances_json TEXT NOT NULL DEFAULT '[]',
+                deductions_json TEXT NOT NULL DEFAULT '[]',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )""",
+            "CREATE INDEX ix_staff_profiles_org ON staff_profiles(organization_id)",
+            # ---------------- parents ----------------
+            """CREATE TABLE guardians (
+                parent_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                student_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                organization_id TEXT NOT NULL REFERENCES organizations(id),
+                relation TEXT NOT NULL DEFAULT 'Parent',
+                phone TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                PRIMARY KEY (parent_id, student_id)
+            )""",
+            "CREATE INDEX ix_guardians_student ON guardians(student_id)",
+            # ---------------- classes and terms ----------------
+            """CREATE TABLE school_classes (
+                id TEXT PRIMARY KEY,
+                organization_id TEXT NOT NULL REFERENCES organizations(id),
+                name TEXT NOT NULL,
+                section TEXT NOT NULL DEFAULT '',
+                form_teacher_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+                created_at TEXT NOT NULL,
+                UNIQUE (organization_id, name)
+            )""",
+            """CREATE TABLE class_students (
+                class_id TEXT NOT NULL REFERENCES school_classes(id) ON DELETE CASCADE,
+                student_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                PRIMARY KEY (class_id, student_id)
+            )""",
+            "CREATE INDEX ix_class_students_student ON class_students(student_id)",
+            """CREATE TABLE terms (
+                id TEXT PRIMARY KEY,
+                organization_id TEXT NOT NULL REFERENCES organizations(id),
+                session TEXT NOT NULL,
+                name TEXT NOT NULL,
+                starts_on TEXT NOT NULL DEFAULT '',
+                ends_on TEXT NOT NULL DEFAULT '',
+                is_current INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                UNIQUE (organization_id, session, name)
+            )""",
+            # ---------------- fees and payments (money in kobo) ----------------
+            """CREATE TABLE fee_items (
+                id TEXT PRIMARY KEY,
+                organization_id TEXT NOT NULL REFERENCES organizations(id),
+                term_id TEXT NOT NULL REFERENCES terms(id) ON DELETE CASCADE,
+                name TEXT NOT NULL,
+                amount_kobo INTEGER NOT NULL,
+                class_id TEXT REFERENCES school_classes(id) ON DELETE CASCADE,
+                section TEXT NOT NULL DEFAULT '',
+                optional INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                CHECK (amount_kobo >= 0)
+            )""",
+            "CREATE INDEX ix_fee_items_term ON fee_items(term_id)",
+            """CREATE TABLE invoices (
+                id TEXT PRIMARY KEY,
+                organization_id TEXT NOT NULL REFERENCES organizations(id),
+                term_id TEXT NOT NULL REFERENCES terms(id),
+                student_id TEXT NOT NULL REFERENCES users(id),
+                number TEXT NOT NULL,
+                total_kobo INTEGER NOT NULL DEFAULT 0,
+                discount_kobo INTEGER NOT NULL DEFAULT 0,
+                paid_kobo INTEGER NOT NULL DEFAULT 0,
+                status TEXT NOT NULL DEFAULT 'unpaid',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                UNIQUE (term_id, student_id),
+                UNIQUE (organization_id, number),
+                CHECK (status IN ('unpaid', 'part', 'paid', 'void'))
+            )""",
+            "CREATE INDEX ix_invoices_student ON invoices(student_id)",
+            """CREATE TABLE invoice_lines (
+                id TEXT PRIMARY KEY,
+                invoice_id TEXT NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
+                kind TEXT NOT NULL DEFAULT 'fee',
+                label TEXT NOT NULL,
+                amount_kobo INTEGER NOT NULL,
+                fee_item_id TEXT REFERENCES fee_items(id) ON DELETE SET NULL,
+                status TEXT NOT NULL DEFAULT 'active',
+                requested_by TEXT REFERENCES users(id),
+                approved_by TEXT REFERENCES users(id),
+                created_at TEXT NOT NULL,
+                CHECK (kind IN ('fee', 'discount')),
+                CHECK (status IN ('active', 'pending', 'rejected')),
+                CHECK (amount_kobo >= 0)
+            )""",
+            "CREATE INDEX ix_invoice_lines_invoice ON invoice_lines(invoice_id)",
+            """CREATE TABLE payments (
+                id TEXT PRIMARY KEY,
+                organization_id TEXT NOT NULL REFERENCES organizations(id),
+                invoice_id TEXT NOT NULL REFERENCES invoices(id),
+                student_id TEXT NOT NULL REFERENCES users(id),
+                amount_kobo INTEGER NOT NULL,
+                method TEXT NOT NULL,
+                reference TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending',
+                receipt_no TEXT,
+                payer TEXT NOT NULL DEFAULT '',
+                recorded_by TEXT REFERENCES users(id),
+                note TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                paid_at TEXT,
+                UNIQUE (organization_id, reference),
+                CHECK (amount_kobo > 0),
+                CHECK (status IN ('pending', 'success', 'failed', 'reversed')),
+                CHECK (method IN ('cash', 'pos', 'transfer', 'cheque', 'paystack'))
+            )""",
+            "CREATE INDEX ix_payments_invoice ON payments(invoice_id)",
+            "CREATE INDEX ix_payments_org_time ON payments(organization_id, created_at)",
+            # ---------------- spending and salaries ----------------
+            """CREATE TABLE expenses (
+                id TEXT PRIMARY KEY,
+                organization_id TEXT NOT NULL REFERENCES organizations(id),
+                title TEXT NOT NULL,
+                category TEXT NOT NULL DEFAULT 'General',
+                department TEXT NOT NULL DEFAULT '',
+                amount_kobo INTEGER NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending',
+                note TEXT NOT NULL DEFAULT '',
+                requested_by TEXT NOT NULL REFERENCES users(id),
+                decided_by TEXT REFERENCES users(id),
+                created_at TEXT NOT NULL,
+                decided_at TEXT,
+                CHECK (amount_kobo > 0),
+                CHECK (status IN ('pending', 'approved', 'rejected', 'paid'))
+            )""",
+            "CREATE INDEX ix_expenses_org ON expenses(organization_id, status)",
+            """CREATE TABLE payroll_runs (
+                id TEXT PRIMARY KEY,
+                organization_id TEXT NOT NULL REFERENCES organizations(id),
+                month TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'draft',
+                total_net_kobo INTEGER NOT NULL DEFAULT 0,
+                created_by TEXT NOT NULL REFERENCES users(id),
+                approved_by TEXT REFERENCES users(id),
+                created_at TEXT NOT NULL,
+                UNIQUE (organization_id, month),
+                CHECK (status IN ('draft', 'approved', 'paid'))
+            )""",
+            """CREATE TABLE payslips (
+                id TEXT PRIMARY KEY,
+                run_id TEXT NOT NULL REFERENCES payroll_runs(id) ON DELETE CASCADE,
+                user_id TEXT NOT NULL REFERENCES users(id),
+                gross_kobo INTEGER NOT NULL,
+                deductions_kobo INTEGER NOT NULL,
+                net_kobo INTEGER NOT NULL,
+                lines_json TEXT NOT NULL DEFAULT '[]',
+                UNIQUE (run_id, user_id)
+            )""",
+            # ---------------- academic administration ----------------
+            """CREATE TABLE attendance (
+                id TEXT PRIMARY KEY,
+                organization_id TEXT NOT NULL REFERENCES organizations(id),
+                class_id TEXT NOT NULL REFERENCES school_classes(id) ON DELETE CASCADE,
+                student_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                day TEXT NOT NULL,
+                status TEXT NOT NULL,
+                marked_by TEXT REFERENCES users(id),
+                created_at TEXT NOT NULL,
+                UNIQUE (class_id, student_id, day),
+                CHECK (status IN ('present', 'absent', 'late', 'excused'))
+            )""",
+            "CREATE INDEX ix_attendance_student ON attendance(student_id, day)",
+            """CREATE TABLE results (
+                id TEXT PRIMARY KEY,
+                organization_id TEXT NOT NULL REFERENCES organizations(id),
+                term_id TEXT NOT NULL REFERENCES terms(id) ON DELETE CASCADE,
+                class_id TEXT NOT NULL REFERENCES school_classes(id) ON DELETE CASCADE,
+                student_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                subject TEXT NOT NULL,
+                ca_score REAL,
+                exam_score REAL,
+                total REAL,
+                grade TEXT NOT NULL DEFAULT '',
+                entered_by TEXT REFERENCES users(id),
+                updated_at TEXT NOT NULL,
+                UNIQUE (term_id, student_id, subject)
+            )""",
+            "CREATE INDEX ix_results_class ON results(term_id, class_id)",
+            """CREATE TABLE report_cards (
+                id TEXT PRIMARY KEY,
+                organization_id TEXT NOT NULL REFERENCES organizations(id),
+                term_id TEXT NOT NULL REFERENCES terms(id) ON DELETE CASCADE,
+                student_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                teacher_comment TEXT NOT NULL DEFAULT '',
+                principal_comment TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'draft',
+                updated_at TEXT NOT NULL,
+                UNIQUE (term_id, student_id),
+                CHECK (status IN ('draft', 'published'))
+            )""",
+            # ---------------- everything else: one flexible table ----------------
+            # Admissions, leave, inventory, library, welfare, boarding, transport,
+            # gate log, maintenance and timetable entries. Each module's fields are
+            # defined in app/school/modules.py; common ones are columns so they can
+            # be filtered and scoped.
+            """CREATE TABLE school_records (
+                id TEXT PRIMARY KEY,
+                organization_id TEXT NOT NULL REFERENCES organizations(id),
+                module TEXT NOT NULL,
+                title TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT '',
+                student_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+                user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+                class_id TEXT REFERENCES school_classes(id) ON DELETE SET NULL,
+                day TEXT NOT NULL DEFAULT '',
+                amount_kobo INTEGER NOT NULL DEFAULT 0,
+                data_json TEXT NOT NULL DEFAULT '{}',
+                created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+                decided_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )""",
+            "CREATE INDEX ix_school_records_module ON school_records(organization_id, module, status)",
+            "CREATE INDEX ix_school_records_student ON school_records(student_id)",
+            "CREATE INDEX ix_audit_org_time ON audit_log(organization_id, created_at)",
         ],
     ),
 ]

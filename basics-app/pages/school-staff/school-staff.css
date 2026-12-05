@@ -1,0 +1,85 @@
+/* Staff directory (sstaff) */
+
+.sstaff {
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(280px,1fr));
+  gap:14px;
+}
+
+.sst {
+  display:flex;
+  gap:14px;
+  align-items:flex-start;
+  text-align:left;
+  border:0;
+  color:var(--tx);
+  font:inherit;
+  cursor:pointer;
+  padding:18px;
+}
+
+.sst:hover { background:var(--s2); }
+
+.sst-av {
+  flex:none;
+  width:42px;
+  height:42px;
+  border-radius:14px;
+  display:grid;
+  place-items:center;
+  background:var(--tint);
+  color:var(--cr);
+  font-weight:700;
+}
+
+.sst-b { display:grid; gap:3px; min-width:0; flex:1; }
+.sst-r { display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; }
+
+.sfh { margin:22px 0 4px; font-size:16px; }
+
+.srolepick {
+  display:grid;
+  gap:8px;
+  margin-top:10px;
+}
+
+.srp {
+  display:grid;
+  grid-template-columns:auto 1fr minmax(140px,190px);
+  gap:12px;
+  align-items:center;
+  padding:10px 12px;
+  border-radius:12px;
+  background:var(--s2);
+  cursor:pointer;
+}
+
+.srp > span { display:grid; }
+
+.srp select, .sal-l input {
+  border:1px solid var(--ln);
+  background:var(--bg);
+  color:var(--tx);
+  border-radius:10px;
+  padding:8px;
+  font:inherit;
+  font-size:13px;
+}
+
+.sal { display:grid; gap:8px; margin-top:6px; }
+
+.sal-l {
+  display:grid;
+  grid-template-columns:1.4fr 1fr 1fr;
+  gap:8px;
+}
+
+.stemp {
+  font-family:ui-monospace,Menlo,monospace;
+  font-size:20px;
+  padding:14px;
+  border-radius:12px;
+  background:var(--s2);
+  text-align:center;
+  user-select:all;
+}

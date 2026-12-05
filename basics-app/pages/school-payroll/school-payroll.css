@@ -1,0 +1,20 @@
+/* Payroll (spay) */
+
+.spay { display:grid; gap:16px; }
+
+.spay-new {
+  display:flex;
+  gap:8px;
+  align-items:center;
+}
+
+.spay-new input {
+  border:1px solid var(--ln);
+  background:var(--pn);
+  color:var(--tx);
+  border-radius:999px;
+  padding:8px 14px;
+  font:inherit;
+}
+
+.sclick.on td { background:var(--s2); }

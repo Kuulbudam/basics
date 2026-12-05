@@ -4,9 +4,9 @@
 // ======================================================================
 
 const ROLE_LABELS = {
-    student: "Student", rogue: "Rogue learner", instructor: "Instructor", admin: "Admin"
+    student: "Student", rogue: "Rogue learner", instructor: "Instructor", admin: "Admin", staff: "Staff", parent: "Parent"
 }, DEFAULT_PAGE = {
-    student: "dash", rogue: "dash", instructor: "inst", admin: "admin"
+    student: "dash", rogue: "dash", instructor: "inst", admin: "admin", staff: "sdash", parent: "phome"
 };
 
 let currentRole = "student", currentPage = "dash";
@@ -42,6 +42,15 @@ const NAV_ITEMS = {
         ['Reports', 'rep'],
         ['Profile', 'profile']
     ],
+    // Office staff: built from their roles' permissions at sign-in (js/core/school.js).
+    staff: [],
+    parent: [
+        ['Home', 'phome'],
+        ['Fees', 'pfees'],
+        ['Report cards', 'pres'],
+        ['Notifications', 'alerts'],
+        ['Profile', 'profile']
+    ],
     admin: [
         ['Dashboard', 'admin'],
         ['User management', 'users'],
@@ -70,7 +79,9 @@ const SIDEBAR_ACTION = {
     student: ['Continue learning', "data-v='lecture'", 'cap'],
     rogue: ['Upload a test script', "data-v='lscripts'", 'upload'],
     instructor: ['New test', "data-v='tcreate'", 'plus'],
-    admin: ['Add course', 'data-nc', 'plus']
+    admin: ['Add course', 'data-nc', 'plus'],
+    staff: ['New request', "data-v='sme'", 'plus'],
+    parent: ['Pay fees', "data-v='pfees'", 'cash']
 };
 // Page registry. Every file in /pages adds one entry:  V.pageName = () => "<html>".
 const pages = {};

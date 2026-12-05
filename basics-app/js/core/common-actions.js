@@ -11,7 +11,7 @@ document.addEventListener('click', e => {
         vibrate(b.classList.contains('cta') || b.classList.contains('p') ? [12, 40, 12] : 8);
     if (x = t.closest('[data-toast]'))
         toast(x.dataset.toast);
-    if (b && !b.disabled && !Object.keys(b.dataset).length && !b.id && !b.closest('#land')) {
+    if (b && !b.disabled && !Object.keys(b.dataset).length && !b.id && !b.closest('#land, form')) {
         if (b.closest('.chips'))
             b.classList.toggle('on2');
         else

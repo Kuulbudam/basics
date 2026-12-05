@@ -305,7 +305,10 @@ class Database:
                 if version in done:
                     continue
                 for statement in statements:
-                    c.execute(dialect_sql(statement, self.kind))
+                    if callable(statement):
+                        statement(c, self.kind)      # a step that differs by database
+                    else:
+                        c.execute(dialect_sql(statement, self.kind))
                 c.execute(
                     "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)",
                     (version, iso()),

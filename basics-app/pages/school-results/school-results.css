@@ -1,0 +1,46 @@
+/* Results, broadsheets and report cards (sres, also used by parent pages) */
+
+.sres-t input {
+  width:76px;
+  border:1px solid var(--ln);
+  background:var(--bg);
+  color:var(--tx);
+  border-radius:8px;
+  padding:6px 8px;
+  font:inherit;
+  text-align:right;
+}
+
+.sres-t input:disabled { opacity:.6; }
+
+.scards {
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(300px,1fr));
+  gap:14px;
+}
+
+.scard textarea { min-height:90px; }
+
+.srep { display:grid; gap:16px; }
+
+.srep-h {
+  display:flex;
+  justify-content:space-between;
+  align-items:flex-start;
+  gap:12px;
+  margin-right:40px;
+}
+
+.srep-s { font-size:20px; }
+
+.srep-who {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(120px,1fr));
+  gap:10px;
+  padding:14px;
+  border-radius:14px;
+  background:var(--s2);
+}
+
+.srep-who > div { display:grid; gap:2px; }
+.srep-c { margin:0; line-height:1.6; }

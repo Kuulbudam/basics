@@ -1,0 +1,53 @@
+/* Students, classes, terms and parents (sstud) */
+
+.skls {
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(220px,1fr));
+  gap:14px;
+}
+
+.skl {
+  display:grid;
+  gap:4px;
+  text-align:left;
+  border:0;
+  color:var(--tx);
+  font:inherit;
+  cursor:pointer;
+}
+
+.skl:hover { background:var(--s2); }
+.skl-n { font-size:28px; font-weight:650; margin:6px 0 2px; }
+
+.kpick {
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(220px,1fr));
+  gap:6px;
+  max-height:320px;
+  overflow:auto;
+  padding:2px;
+}
+
+.kp {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  padding:8px 10px;
+  border-radius:10px;
+  background:var(--s2);
+  font-size:13.5px;
+  cursor:pointer;
+}
+
+.kp .sub { margin-left:auto; font-size:12px; }
+.kp[hidden] { display:none; }
+
+.slink {
+  border:0;
+  background:none;
+  color:var(--cr);
+  font:inherit;
+  font-size:12px;
+  cursor:pointer;
+  padding:0 4px;
+}

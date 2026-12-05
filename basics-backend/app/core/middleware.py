@@ -21,6 +21,8 @@ logger = logging.getLogger("basics.http")
 
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
 UPLOAD_PATHS = ("/api/submissions/upload", "/api/notes/extract")
+# Called by payment providers, not browsers: they prove themselves with a signature instead.
+WEBHOOK_PATHS = ("/api/school/paystack/webhook",)
 
 
 def _csp() -> str:
@@ -110,7 +112,7 @@ class SecurityMiddleware:
                 return
 
         # ---- CSRF
-        if method in UNSAFE and path.startswith("/api/"):
+        if method in UNSAFE and path.startswith("/api/") and path not in WEBHOOK_PATHS:
             origin = headers.get("origin")
             if origin and origin.rstrip("/") not in self.allowed_origins and not self._same_origin(origin, headers):
                 await reply(403, "This request came from another website and was blocked.")

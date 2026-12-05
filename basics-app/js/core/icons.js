@@ -38,6 +38,13 @@ const ICON_PATHS = {
     chev: `<path d='M6.5 9.5l5.5 5.5 5.5-5.5'/>`,
     check: `<path d='M5 12.5l4.5 4.5L19 7.5'/>`,
     play: `<path d='M7 4.5v15l12.5-7.5z' fill='currentColor'/>`,
+    cash: `<rect class='f' x='9' y='9' width='6' height='6' rx='3'/><rect x='2.5' y='5.5' width='19' height='13' rx='3'/><circle cx='12' cy='12' r='3'/><path d='M6 9v.01M18 15v.01'/>`,
+    box: `<path class='f' d='M3.5 8L12 12.5V21L3.5 16.5z'/><path d='M12 3l8.5 4.5v9L12 21l-8.5-4.5v-9zM3.5 7.5L12 12l8.5-4.5M12 12v9'/>`,
+    heart: `<path class='f' d='M12 20s-7.5-4.6-7.5-10A4.5 4.5 0 0 1 12 7.3'/><path d='M12 20s-7.5-4.6-7.5-10A4.5 4.5 0 0 1 12 7.3 4.5 4.5 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z'/>`,
+    shield: `<path class='f' d='M12 3v18c-4.5-1.8-7.5-5.3-7.5-10V6z'/><path d='M12 3l7.5 3v5c0 4.7-3 8.2-7.5 10-4.5-1.8-7.5-5.3-7.5-10V6zM9 12l2 2 4-4'/>`,
+    office: `<rect class='f' x='13' y='9' width='7.5' height='11.5' rx='1.5'/><path d='M3.5 20.5h17M5 20.5V5a1.5 1.5 0 0 1 1.5-1.5h6A1.5 1.5 0 0 1 14 5v15.5M14 9h5a1.5 1.5 0 0 1 1.5 1.5v10M7.5 7.5h3M7.5 11h3M7.5 14.5h3'/>`,
+    inbox2: `<path class='f' d='M4 13h4l1.5 2.5h5L16 13h4v5a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18z'/><path d='M4 13l2-7.5A2 2 0 0 1 8 4h8a2 2 0 0 1 2 1.5L20 13v5a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18zM9 8.5h6'/>`,
+    home: `<path class='f' d='M9.5 20.5v-6h5v6'/><path d='M3.5 11L12 4l8.5 7M5.5 9.5v11h13v-11'/>`,
     x: `<path d='M6 6l12 12M18 6L6 18'/>`,
     plus: `<path d='M12 5v14M5 12h14'/>`,
     cap: `<path class='f' d='M12 4L2.5 9 12 14l9.5-5z'/><path d='M12 4L2.5 9 12 14l9.5-5zM6.5 11.2v4.6c0 1.4 2.5 3.2 5.5 3.2s5.5-1.8 5.5-3.2v-4.6M21.5 9v5.5'/>`,
@@ -54,5 +61,8 @@ const brandMark = (cls = 'mk') => `<svg class='${cls}' viewBox='0 0 100 100' ari
 
 const NAV_ICONS = {
     Overview: 'grid', Dashboard: 'grid', Courses: 'book', 'My courses': 'book', Basics: 'layers', 'My Basics': 'layers', Assignments: 'clip', Schedule: 'cal', Notifications: 'bell', Profile: 'user', Lectures: 'monitor', 'Class calendar': 'clock', 'My notes': 'file', Threads: 'share', Submissions: 'inbox', 'Student progress': 'trend', Announcements: 'volume', Reports: 'bars', 'User management': 'users', Analysis: 'pie', 'System settings': 'sliders',
-    'Upload scripts': 'upload'
+    'Upload scripts': 'upload',
+    'School overview': 'bars', Staff: 'users', Roles: 'lock', Students: 'cap', Fees: 'cash', Expenses: 'clip', Payroll: 'cash',
+    Attendance: 'check', Results: 'trend', 'School office': 'office', 'My requests': 'inbox2', 'School notices': 'volume',
+    'Audit log': 'shield', Home: 'home', 'Report cards': 'file'
 };
