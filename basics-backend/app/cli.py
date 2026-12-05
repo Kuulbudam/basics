@@ -1,7 +1,7 @@
 """Command line tools:
 
     python -m app.cli migrate
-    python -m app.cli create-school --name "Victory University" --admin-name "Ada" --admin-email ada@victory.edu
+    python -m app.cli create-school --name "Victory University" --admin-name "Ada" --admin-email ada@victory.edu --type university
     python -m app.cli create-admin --email ada@victory.edu --school victory-university --name "Ada"
     python -m app.cli reset-password --email someone@school.edu
     python -m app.cli seed-demo [--reset] [--no-basics]
@@ -31,6 +31,7 @@ def main(argv: list[str] | None = None) -> int:
     school.add_argument("--admin-email", required=True)
     school.add_argument("--admin-password", help="Leave out to generate one")
     school.add_argument("--licence", type=int, default=2500, help="Student licence limit")
+    school.add_argument("--type", choices=["secondary", "university"], default="secondary", help="Kind of institution")
 
     reset = sub.add_parser("reset-password", help="Give someone a new temporary password (they must change it)")
     reset.add_argument("--email", required=True)
@@ -74,7 +75,7 @@ def main(argv: list[str] | None = None) -> int:
 
             result = create_school(
                 db, name=args.name, admin_name=args.admin_name, admin_email=args.admin_email,
-                admin_password=args.admin_password, licence_limit=args.licence)
+                admin_password=args.admin_password, licence_limit=args.licence, institution=args.type)
             print(f"School created: {args.name}  (slug: {result['slug']})")
             print(f"Admin email   : {result['admin_email']}")
             if result["password_was_generated"]:

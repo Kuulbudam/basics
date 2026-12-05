@@ -1,0 +1,56 @@
+/* Universities: course catalogue, departments, registration approvals (scourse) */
+
+.udepts {
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(230px,1fr));
+  gap:12px;
+}
+
+.udept {
+  display:grid;
+  gap:4px;
+  text-align:left;
+  font:inherit;
+  color:inherit;
+  cursor:pointer;
+  border:1px solid var(--ln);
+}
+
+.udept:not([data-udopen]) { cursor:default; }
+.udept:hover[data-udopen] { border-color:color-mix(in srgb,var(--tx) 30%,var(--ln)); }
+
+.udept-c {
+  justify-self:start;
+  font-size:11.5px;
+  font-weight:750;
+  letter-spacing:.06em;
+  padding:3px 9px;
+  border-radius:7px;
+  background:var(--s2);
+  color:var(--mu);
+  margin-bottom:4px;
+}
+
+tr.uclick { cursor:pointer; }
+tr.uclick:hover td, tr.uclick:focus-visible td { background:var(--s2); }
+
+.uqueue {
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(340px,1fr));
+  gap:14px;
+}
+
+.uq-c {
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px;
+  margin:12px 0 4px;
+}
+
+.ulink {
+  font:inherit;
+  color:inherit;
+  text-align:left;
+  cursor:pointer;
+  width:100%;
+}

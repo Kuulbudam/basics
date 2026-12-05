@@ -1,0 +1,120 @@
+/* Universities: score sheets, approval steps, senate summary (sres when the school is a university) */
+
+.ustages {
+  display:flex;
+  gap:8px;
+  flex-wrap:wrap;
+  margin:4px 0 14px;
+}
+
+.ustage {
+  display:flex;
+  align-items:baseline;
+  gap:8px;
+  font:inherit;
+  font-size:13px;
+  color:var(--mu);
+  background:var(--pn);
+  border:1px solid var(--ln);
+  border-radius:999px;
+  padding:7px 14px;
+  cursor:pointer;
+}
+
+.ustage b { color:var(--tx); font-variant-numeric:tabular-nums; }
+.ustage.on { background:var(--tx); border-color:var(--tx); color:var(--pn); }
+.ustage.on b { color:var(--pn); }
+
+.ush-t { font-size:18px; }
+
+.usteps {
+  list-style:none;
+  display:flex;
+  gap:0;
+  margin:18px 0 2px;
+  padding:0;
+  counter-reset:none;
+}
+
+.usteps li {
+  flex:1;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:6px;
+  font-size:12.5px;
+  color:var(--mu);
+  position:relative;
+  text-align:center;
+}
+
+.usteps li::before {
+  content:'';
+  position:absolute;
+  top:13px;
+  left:-50%;
+  width:100%;
+  height:2px;
+  background:var(--ln);
+  z-index:0;
+}
+
+.usteps li:first-child::before { display:none; }
+.usteps li.done::before, .usteps li.now::before { background:var(--tx); }
+
+.usteps li span {
+  position:relative;
+  z-index:1;
+  width:28px;
+  height:28px;
+  border-radius:50%;
+  display:grid;
+  place-items:center;
+  font-weight:700;
+  font-size:12.5px;
+  background:var(--s2);
+  border:2px solid var(--ln);
+  color:var(--mu);
+}
+
+.usteps li.done span { background:var(--tx); border-color:var(--tx); color:var(--pn); }
+.usteps li.now span { border-color:var(--tx); color:var(--tx); background:var(--pn); }
+.usteps li.now { color:var(--tx); font-weight:650; }
+
+.udist {
+  display:flex;
+  align-items:flex-end;
+  gap:6px;
+  height:54px;
+  margin-top:8px;
+}
+
+.udist span {
+  flex:1;
+  height:100%;
+  display:flex;
+  flex-direction:column;
+  justify-content:flex-end;
+  align-items:center;
+  gap:3px;
+}
+
+.udist i {
+  display:block;
+  width:100%;
+  min-height:2px;
+  border-radius:4px 4px 1px 1px;
+  background:color-mix(in srgb,var(--tx) 70%,transparent);
+}
+
+.udist b { font-size:11px; color:var(--mu); }
+
+.uhist {
+  list-style:none;
+  margin:10px 0 0;
+  padding:0;
+  display:grid;
+  gap:10px;
+}
+
+.uhist li { padding-left:14px; border-left:2px solid var(--ln); }

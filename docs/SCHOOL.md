@@ -18,6 +18,40 @@ learners are unchanged.
 New staff and parents get an email with a temporary password (when email is set up). Without
 email, the person who created the account sees the temporary password once and shares it.
 
+## Secondary schools and universities
+
+Each school is one of two kinds, chosen when it is created (`BASICS_FIRST_SCHOOL_TYPE`, or
+`--type` on `create-school`) and changeable by an admin under **University/School settings**.
+The kind changes the words, the menus, the role templates and how results work. Data already
+entered is kept if the kind changes.
+
+| | Secondary school | University |
+| --- | --- | --- |
+| Calendar | Session and terms | Session and semesters |
+| Groups | Classes and arms (JSS1A, SS2 Science) | Faculties, departments and levels (100L to 600L) |
+| What is taught | Subjects | Courses with codes and credit units (core, elective, required) |
+| Enrolment | Students placed in a class | Course registration each semester, within min/max units, approved by the level adviser; carryovers added automatically |
+| Scores | CA and exam (40/60 by default), letter grades | CA and exam (30/70 by default), NUC five-point scale |
+| Approval | Class teacher, then principal publishes report cards | Lecturer, then HoD, then Dean, then Senate; students see results only after Senate |
+| Outcome | Report card with positions (optional) and comments | GPA, CGPA, class of degree, standing (probation below the set CGPA), transcript |
+| Attendance | Daily class register | Per-lecture register; below the minimum (75% default) flags exam eligibility |
+| Family account | Parent | Sponsor (sees fees, CGPA, results) |
+| Head | Principal | Vice-Chancellor |
+
+### University role templates
+
+Vice-Chancellor; Deputy Vice-Chancellor (Academic) and (Administration); Registrar; Deputy
+Registrar (Academic Affairs); Senate (results approval); Bursar; Deputy Bursar / Accountant;
+Dean of Faculty; Faculty Officer; Head of Department; Departmental Exam Officer; Level Adviser;
+Admissions Officer; Dean of Student Affairs; Hall Warden / Porter; Director of Health Services;
+Student Counsellor; Disability Support Officer; University Librarian; Director of Works;
+Director of ICT; Chief Security Officer; Head of Establishments (HR); Payroll Officer; Internal
+Auditor; SIWES Coordinator; Transport Officer; Store Officer; Pro-Chancellor / Council.
+
+Roles can be limited to a **faculty**, a **department** or a level group, so a Dean only sees and
+approves results for their faculty and a HoD for their department. Lecturers use the instructor
+account and can only score and mark attendance for courses they are assigned to.
+
 ## Roles and permissions
 
 A role is a name the school chooses plus a level for each module:

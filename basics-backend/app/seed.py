@@ -8,6 +8,7 @@ Every demo account uses the password in DEMO_PASSWORD. Demo content is always
 generated with the offline demo engine, whatever BASICS_PROVIDER says, so
 seeding is instant and free."""
 
+import re
 import hashlib
 
 from app.core import security
@@ -102,15 +103,24 @@ def _email(name: str, domain: str) -> str:
     return name.lower().replace("dr. ", "").replace(" ", ".") + "@" + domain
 
 
+def _tables_in_creation_order() -> list[str]:
+    from app.core.migrations import MIGRATIONS
+    names: list[str] = []
+    for _, statements in MIGRATIONS:
+        for sql in statements:
+            if isinstance(sql, str):
+                for name in re.findall(r"CREATE TABLE(?: IF NOT EXISTS)?\s+(\w+)", sql):
+                    if name not in names:
+                        names.append(name)
+    return names
+
+
 def wipe(db: Database) -> None:
+    """Empty every table, children before parents, so foreign keys never complain."""
     with db.tx() as c:
-        for table in ["jobs", "rate_limits", "ai_usage", "password_resets", "trusted_devices",
-                      "file_blobs", "audit_log", "announcements", "notifications", "engine_notes", "mastery_attempts",
-                      "basics_progress", "basics_set_units", "basics_sets", "basics_units",
-                      "submission_files", "submissions", "tests", "note_comment_likes", "note_comments",
-                      "note_progress", "notes", "enrollments", "course_schedule", "courses",
-                      "login_challenges", "sessions", "users", "organizations"]:
-            c.execute(f"DELETE FROM {table}")
+        for table in reversed(_tables_in_creation_order()):
+            if table != "schema_migrations":
+                c.execute(f"DELETE FROM {table}")
 
 
 def seed_demo(db: Database, *, with_basics: bool = True) -> dict:
@@ -245,6 +255,10 @@ def _seed(db: Database, with_basics: bool) -> dict:
     notifications.create_announcement(
         db, okafor, course_ids=[course_ids["GET 201"]], title="Lab session moved",
         body="The Wednesday lab session has moved to Friday at 11:00.")
+
+    # ------------------------------------------------------------ Victory University's registry, courses and results
+    from app import seed_university
+    seed_university.seed(db, org_id, admin, DEMO_PASSWORD, accounts)
 
     # ------------------------------------------------------------ Riverside College (a second school)
     school2 = orgs.create_school(

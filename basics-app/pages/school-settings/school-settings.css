@@ -1,0 +1,51 @@
+/* School or university settings (sset) */
+
+.sset-k {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(260px,1fr));
+  gap:12px;
+}
+
+.sset-o {
+  position:relative;
+  display:grid;
+  gap:6px;
+  text-align:left;
+  font:inherit;
+  color:inherit;
+  padding:18px 18px 18px 50px;
+  border:1.5px solid var(--ln);
+  border-radius:14px;
+  background:var(--bg);
+  cursor:pointer;
+  transition:border-color .2s ease, background .2s ease;
+}
+
+.sset-o:hover { border-color:color-mix(in srgb,var(--tx) 35%,var(--ln)); }
+.sset-o.on { border-color:var(--tx); background:var(--s2); cursor:default; }
+
+.sset-r {
+  position:absolute;
+  left:18px;
+  top:20px;
+  width:18px;
+  height:18px;
+  border-radius:50%;
+  border:2px solid var(--ln);
+}
+
+.sset-o.on .sset-r { border:5px solid var(--tx); }
+
+.sset-h { display:block; margin-top:20px; }
+
+.sset-g { max-width:420px; margin:12px 0 4px; }
+.sset-g input {
+  width:100%;
+  max-width:110px;
+  border:1px solid var(--ln);
+  background:var(--bg);
+  color:var(--tx);
+  border-radius:8px;
+  padding:6px 8px;
+  font:inherit;
+}

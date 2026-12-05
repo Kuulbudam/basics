@@ -14,12 +14,16 @@ pages.phome = () => {
     if (d.error) return failed(title, d);
     const ans = SC.parentAnswer;
     return pageHeader(title, E(d.school)) + (d.children.length ? `<div class='pkids'>${d.children.map(k => {
-        const inv = k.invoice, a = k.attendance;
+        const inv = k.invoice, a = k.attendance, u = k.academics;
+        if (u) return `<div class='card pkid'><div class='pkid-h'><span class='sst-av'>${E(initialsOf(k.name))}</span><div><b>${E(k.name)}</b><div class='sub'>${E(u.department || 'No department yet')}${u.level ? ' · ' + E(u.level) + ' level' : ''} · ${E(k.term)}</div></div></div>
+<div class='pkid-s'><div><span class='sub'>Fees balance</span><b>${inv ? money(inv.balance) : '—'}</b></div><div><span class='sub'>CGPA</span><b>${gp(u.cgpa)}</b></div><div><span class='sub'>Last GPA</span><b>${gp(u.last_gpa)}</b></div></div>
+${u.cgpa != null ? `<p class='sub' style='margin:10px 0 0'>${E(u.degree_class)} so far · ${E(u.standing)}${u.carryovers ? ' · ' + plural(u.carryovers, 'carryover') : ''}</p>` : ''}
+<div class='sform-foot'>${inv && inv.balance > 0 ? `<button class='btn p' data-v='pfees'>Pay fees</button>` : inv ? pill('Fees paid', 'ok') : ''}<button class='btn' data-v='pres'>Results</button></div></div>`;
         return `<div class='card pkid'><div class='pkid-h'><span class='sst-av'>${E(initialsOf(k.name))}</span><div><b>${E(k.name)}</b><div class='sub'>${E(k.class_name || 'No class yet')} · ${E(k.term)}</div></div></div>
 <div class='pkid-s'><div><span class='sub'>Fees balance</span><b>${inv ? money(inv.balance) : '—'}</b></div><div><span class='sub'>Attendance</span><b>${a.rate == null ? '—' : a.rate + '%'}</b></div><div><span class='sub'>Basics mastered</span><b>${k.basics.mastered}</b></div></div>
 <div class='sform-foot'>${inv && inv.balance > 0 ? `<button class='btn p' data-v='pfees'>Pay fees</button>` : inv ? pill('Fees paid', 'ok') : ''}${k.report_terms.length ? `<button class='btn' data-pcard='${k.id}:${k.report_terms[0].id}'>Latest report card</button>` : ''}</div></div>`;
-    }).join('')}</div>` : `<div class='card'>${empty('No children are linked to your account yet. Please contact the school office.')}</div>`) +
-        `<div class='card pask'><b>Ask about your child</b><p class='sub'>For example: How much do I owe? How is Ada's attendance?</p><form data-pask class='row' style='gap:8px'><input class='ssearch' name='q' placeholder='Type your question' aria-label='Your question' style='flex:1'><button class='btn p' type='submit'>Ask</button></form>${ans ? `<p class='pask-a'>${E(ans.answer)}</p>${ans.ai ? `<p class='sub'>Answered by AI from the school's records. For anything important, contact the school office.</p>` : ''}` : ''}</div>`;
+    }).join('')}</div>` : `<div class='card'>${empty(d.institution === 'university' ? 'No student is linked to your account yet. Please contact the registry.' : 'No children are linked to your account yet. Please contact the school office.')}</div>`) +
+        `<div class='card pask'><b>${d.institution === 'university' ? 'Ask about your student' : 'Ask about your child'}</b><p class='sub'>${d.institution === 'university' ? 'For example: How much do I owe? What is the CGPA? Any carryovers?' : "For example: How much do I owe? How is Ada's attendance?"}</p><form data-pask class='row' style='gap:8px'><input class='ssearch' name='q' placeholder='Type your question' aria-label='Your question' style='flex:1'><button class='btn p' type='submit'>Ask</button></form>${ans ? `<p class='pask-a'>${E(ans.answer)}</p>${ans.ai ? `<p class='sub'>Answered by AI from the school's records. For anything important, contact the school office.</p>` : ''}` : ''}</div>`;
 };
 
 pages.pfees = () => {
@@ -40,8 +44,16 @@ ${inv.payments.filter(p => p.status === 'success').length ? `<h3 class='sfh'>Rec
 
 pages.pres = () => {
     const d = parentData('pres');
-    if (!d) return loading('Report cards');
-    if (d.error) return failed('Report cards', d);
+    const uni = UNI();
+    if (!d) return loading(uni ? 'Results' : 'Report cards');
+    if (d.error) return failed(uni ? 'Results' : 'Report cards', d);
+    if (uni) {
+        const kid = TAB.pkid && d.children.find(k => k.id === TAB.pkid) ? TAB.pkid : (d.children[0] || {}).id;
+        if (!kid) return pageHeader('Results') + `<div class='card'>${empty('No student is linked to your account yet.')}</div>`;
+        const a = load('pacad:' + kid, '/api/school/uni/me?student_id=' + kid, 'pres');
+        const pick = d.children.length > 1 ? tabsBar('pkid', d.children.map(k => [k.id, k.name]), kid) : '';
+        return pageHeader('Results', 'Released after Senate approves them.') + pick + (!a ? loading('', '') : a.error ? empty(a.error) : academicsHtml(a, false));
+    }
     return pageHeader('Report cards', 'Published by the school at the end of each term.') + `<div class='pkids'>${d.children.map(k => `<div class='card'><b>${E(k.name)}</b><div class='sub'>${E(k.class_name)}</div>${k.report_terms.length ? k.report_terms.map(t => `<div class='sline'><span>${E(t.label)}</span><button class='btn sm' data-pcard='${k.id}:${t.id}'>Open</button></div>`).join('') : empty('No report card published yet.')}</div>`).join('')}</div>`;
 };
 

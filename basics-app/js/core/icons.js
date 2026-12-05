@@ -64,5 +64,7 @@ const NAV_ICONS = {
     'Upload scripts': 'upload',
     'School overview': 'bars', Staff: 'users', Roles: 'lock', Students: 'cap', Fees: 'cash', Expenses: 'clip', Payroll: 'cash',
     Attendance: 'check', Results: 'trend', 'School office': 'office', 'My requests': 'inbox2', 'School notices': 'volume',
-    'Audit log': 'shield', Home: 'home', 'Report cards': 'file'
+    'Audit log': 'shield', Home: 'home', 'Report cards': 'file',
+    'University overview': 'bars', 'Course catalogue': 'book', 'Lecture attendance': 'check', Registration: 'clip',
+    Office: 'office', Notices: 'volume', 'School settings': 'sliders', 'University settings': 'sliders'
 };

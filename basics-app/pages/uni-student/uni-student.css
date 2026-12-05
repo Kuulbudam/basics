@@ -1,0 +1,78 @@
+/* University students: course registration (ureg), results (umine) and
+   the transcript view other pages reuse. */
+
+.ureg-meter { margin-bottom:14px; }
+
+.ureg-bar {
+  height:8px;
+  border-radius:999px;
+  background:var(--s2);
+  overflow:hidden;
+  margin-top:10px;
+}
+
+.ureg-bar i {
+  display:block;
+  height:100%;
+  border-radius:inherit;
+  background:var(--tx);
+  transition:width .25s ease, background .25s ease;
+}
+
+.ureg-bar i.over { background:var(--cr); }
+
+.ureg-l {
+  display:grid;
+  gap:6px;
+  margin:8px 0 6px;
+}
+
+.ureg-c {
+  display:grid;
+  grid-template-columns:auto 92px 1fr auto auto;
+  gap:12px;
+  align-items:center;
+  padding:11px 14px;
+  border:1px solid var(--ln);
+  border-radius:12px;
+  background:var(--bg);
+  cursor:pointer;
+}
+
+.ureg-c:has(input:checked) { border-color:color-mix(in srgb,var(--tx) 40%,var(--ln)); background:var(--s2); }
+.ureg-c:has(input:disabled) { cursor:default; }
+.ureg-code { font-weight:700; font-variant-numeric:tabular-nums; }
+.ureg-u { color:var(--mu); font-size:13px; font-variant-numeric:tabular-nums; }
+
+.ureg-more summary {
+  cursor:pointer;
+  font-weight:600;
+  margin:18px 0 4px;
+}
+
+.ureg-ok, .ureg-wait, .ureg-bad {
+  display:flex;
+  gap:10px;
+  align-items:center;
+  flex-wrap:wrap;
+  margin-bottom:14px;
+}
+
+.ureg-ok { background:color-mix(in srgb,#2fbf71 10%,var(--pn)); }
+.ureg-wait { background:color-mix(in srgb,#f0a500 10%,var(--pn)); }
+.ureg-bad { background:color-mix(in srgb,var(--cr) 8%,var(--pn)); }
+.ureg-wait b, .ureg-bad b { width:100%; }
+
+.ukpi-s { font-size:20px; line-height:1.25; }
+
+.utt { margin-top:14px; }
+.utt tfoot td { font-weight:700; border-top:1px solid var(--ln); }
+
+.utr { display:grid; gap:14px; }
+.utr .utt { margin-top:0; }
+
+@media (max-width:640px) {
+  .ureg-c { grid-template-columns:auto 1fr auto; }
+  .ureg-c .ureg-t { grid-column:2 / -1; }
+  .ureg-c > .sp, .ureg-c > span:last-child { grid-column:2 / -1; }
+}

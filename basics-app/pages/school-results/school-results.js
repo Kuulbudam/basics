@@ -7,6 +7,7 @@
 // ======================================================================
 
 pages.sres = () => {
+    if (UNI()) return uniResults();
     const dir = load('dir', '/api/school/directory', 'sres');
     const tab = TAB.res || 'scores';
     const head = pageHeader('Results', 'Scores, broadsheets and report cards for the current term.') ;
