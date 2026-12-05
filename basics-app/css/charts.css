@@ -71,3 +71,234 @@
 .cal .today .dot {
   background: #fff;
 }
+
+/* ---------- Learning activity chart ---------- */
+
+.ach-head {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:12px;
+  flex-wrap:wrap;
+}
+
+.ach-key {
+  display:flex;
+  gap:14px;
+  font-size:12.5px;
+  color:var(--mu);
+}
+
+.ach-key span, .ach-tip span {
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+}
+
+.ach-key i, .ach-tip i {
+  width:9px;
+  height:9px;
+  border-radius:50%;
+  background:var(--crt);
+}
+
+.ach-key i.kb, .ach-tip i.kb {
+  background:transparent;
+  border:2px solid color-mix(in srgb,var(--crt) 45%,var(--mu));
+}
+
+.ach-sum {
+  display:flex;
+  gap:clamp(18px,4vw,44px);
+  margin:16px 0 4px;
+  flex-wrap:wrap;
+}
+
+.ach-sum .big {
+  font-size:24px;
+  margin-top:2px;
+}
+
+.ach-sum .big .sub {
+  font-size:13px;
+  font-family:inherit;
+  font-weight:500;
+  letter-spacing:0;
+}
+
+.ach-plot {
+  position:relative;
+  margin:0 -6px -4px;
+  touch-action:pan-y;
+  cursor:crosshair;
+}
+
+.ach-plot svg {
+  display:block;
+  overflow:visible;
+}
+
+.ach-grid {
+  stroke:var(--ln);
+  stroke-dasharray:2 7;
+  stroke-linecap:round;
+}
+
+.ach-grid.z {
+  stroke-dasharray:none;
+  opacity:.7;
+}
+
+.ach-y, .ach-x {
+  fill:var(--mu);
+  font-size:11.5px;
+}
+
+.ach-x {
+  font-size:12.5px;
+  transition:fill .2s;
+}
+
+.ach-x.t {
+  font-weight:650;
+}
+
+.ach-x.on {
+  fill:var(--tx);
+  font-weight:650;
+}
+
+.ach-col {
+  fill:color-mix(in srgb,var(--tx) 5%,transparent);
+  stroke:color-mix(in srgb,var(--tx) 7%,transparent);
+  transition:x .35s cubic-bezier(.3,.9,.3,1);
+}
+
+.ach-s1 {
+  stop-color:var(--crt);
+  stop-opacity:.42;
+}
+
+.ach-s2 {
+  stop-color:var(--crt);
+  stop-opacity:0;
+}
+
+.ach-a, .ach-b {
+  fill:none;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+}
+
+.ach-a {
+  stroke:var(--crt);
+  stroke-width:3;
+}
+
+.ach-b {
+  stroke:color-mix(in srgb,var(--crt) 45%,var(--mu));
+  stroke-width:2;
+  opacity:.75;
+}
+
+.ach-dt {
+  fill:var(--pn);
+  stroke:var(--crt);
+  stroke-width:2.5;
+  transition:r .25s cubic-bezier(.3,1.4,.4,1), stroke-width .25s;
+}
+
+.ach-dt.on {
+  r:7;
+  fill:var(--crt);
+  stroke:var(--pn);
+  stroke-width:3;
+}
+
+/* First paint of the session: lines draw in, then the fill rises. */
+.ach-anim .ach-a, .ach-anim .ach-b {
+  stroke-dasharray:1;
+  stroke-dashoffset:1;
+  animation:achDraw 1.2s cubic-bezier(.6,0,.2,1) forwards;
+}
+
+.ach-anim .ach-b {
+  animation-delay:.15s;
+}
+
+.ach-anim .ach-area, .ach-anim .ach-dt, .ach-anim .ach-tip {
+  opacity:0;
+  animation:achIn .6s ease .85s forwards;
+}
+
+@keyframes achDraw {
+  to { stroke-dashoffset:0; }
+}
+
+@keyframes achIn {
+  to { opacity:1; }
+}
+
+.ach-tip {
+  position:absolute;
+  transform:translate(-50%,calc(-100% - 16px));
+  display:grid;
+  gap:4px;
+  min-width:150px;
+  padding:10px 12px;
+  border-radius:14px;
+  background:var(--s2);
+  border:1px solid var(--ln);
+  box-shadow:0 12px 30px rgba(0,0,0,.28);
+  font-size:12.5px;
+  color:var(--mu);
+  pointer-events:none;
+  transition:left .35s cubic-bezier(.3,.9,.3,1), top .35s cubic-bezier(.3,.9,.3,1);
+}
+
+.ach-tip.dn {
+  transform:translate(-50%,18px);
+}
+
+.ach-tip.l {
+  transform:translate(-18%,calc(-100% - 16px));
+}
+
+.ach-tip.r {
+  transform:translate(-82%,calc(-100% - 16px));
+}
+
+.ach-tip.dn.l {
+  transform:translate(-18%,18px);
+}
+
+.ach-tip.dn.r {
+  transform:translate(-82%,18px);
+}
+
+.ach-tip b {
+  color:var(--tx);
+  font-size:13px;
+}
+
+.ach-tip em {
+  font-style:normal;
+  color:var(--tx);
+  font-weight:600;
+  margin-left:auto;
+  padding-left:14px;
+}
+
+.ach-tip span {
+  display:flex;
+  white-space:nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ach-anim .ach-a, .ach-anim .ach-b, .ach-anim .ach-area, .ach-anim .ach-dt, .ach-anim .ach-tip {
+    animation:none;
+    opacity:1;
+    stroke-dashoffset:0;
+  }
+  .ach-col, .ach-tip, .ach-dt { transition:none; }
+}
