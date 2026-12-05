@@ -65,6 +65,19 @@ part adds its own concepts and highlights, up to `BASICS_MAX_NOTE_NODES` (defaul
 is one AI call. Notes mapped before this (start only) report `map_partial: true`; rebuilding
 the note (`POST /api/notes/{id}/generate`) reads it again in full.
 
+## Note modules and suggested videos
+
+When a note is mapped the AI also splits it into modules (`map.sections`: title and start offset),
+shown in the lesson's side panel. Notes mapped before this get modules by rule: the note's own
+numbered headings, else parts of about 1500 characters. `map_partial: true` means the note can be
+read again (`POST /api/notes/{id}/generate`) for AI modules and highlights to the end.
+
+`GET /api/notes/{id}/videos?module=N` suggests YouTube videos for one module (subject + module title
++ key concepts in it). Set `BASICS_YOUTUBE_API_KEY` (YouTube Data API v3) to turn it on; without it the
+endpoint answers `enabled: false` and the page shows nothing. Each search costs 100 of YouTube's
+10,000 free daily units, so results are cached per query for 14 days (`video_searches`), searches
+are capped at 90 a day, and the page only asks when the reader scrolls near a module.
+
 ## The rule every school relies on
 
 Every row a school owns carries `organization_id`, and every query filters by the signed-in

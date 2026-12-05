@@ -9,7 +9,7 @@ from app.core.context import Ctx, require_role
 from app.core.db import Conn, Database, dumps, iso, loads, new_id
 from app.core.errors import AppError, bad_request, forbidden, not_found
 from app.engine import EngineError, get_engine
-from app.engine.engine import MAP_VERSION
+from app.engine.engine import MAP_VERSION, fallback_sections
 from app.engine.schemas import slug
 from app.services import basics as basics_service
 from app.services import jobs
@@ -303,12 +303,22 @@ def _map(row: dict) -> tuple[str, dict, dict]:
 
 
 def map_is_partial(map_dict: dict | None, body: str) -> bool:
-    """True for a long note mapped before notes were read in parts: its
-    highlights and concepts only cover the start of the note."""
+    """True for a note mapped by an older engine: a long note was only read at
+    its start, and no note had AI-written modules. Rebuilding reads it again."""
     if not map_dict:
         return False
-    limit = get_engine().settings.max_context_chars
-    return map_dict.get("version", 1) < MAP_VERSION and len(body or "") > limit
+    return map_dict.get("version", 1) < MAP_VERSION
+
+
+def map_sections(map_dict: dict | None, body: str) -> list[dict]:
+    """The note's modules; notes mapped before modules existed get them cut by rule."""
+    if not map_dict:
+        return []
+    if map_dict.get("sections"):
+        return map_dict["sections"]
+    anchor = map_dict.get("anchor")
+    names = [n["name"] for n in map_dict.get("nodes", []) if n.get("id") != anchor]
+    return [s.model_dump() for s in fallback_sections(body or "", names)]
 
 
 def ensure_mapped(db: Database, row: dict, upgrade: bool = False) -> dict:
@@ -536,6 +546,8 @@ def get_note(db: Database, ctx: Ctx, note_id: str) -> dict:
         out["map"] = loads(row["map_json"], None)
         out["can_edit"] = _can_edit(ctx, row)
         out["map_partial"] = map_is_partial(out["map"], row["body"])
+        if out["map"]:
+            out["map"]["sections"] = map_sections(out["map"], row["body"])
 
         units = c.query("SELECT unit_id, concept FROM basics_units WHERE note_id = ?", (note_id,))
         by_slug = {slug(u["concept"]): u["unit_id"] for u in units}

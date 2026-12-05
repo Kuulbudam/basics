@@ -38,6 +38,7 @@ const ICON_PATHS = {
     chev: `<path d='M6.5 9.5l5.5 5.5 5.5-5.5'/>`,
     check: `<path d='M5 12.5l4.5 4.5L19 7.5'/>`,
     play: `<path d='M7 4.5v15l12.5-7.5z' fill='currentColor'/>`,
+    x: `<path d='M6 6l12 12M18 6L6 18'/>`,
     plus: `<path d='M12 5v14M5 12h14'/>`,
     cap: `<path class='f' d='M12 4L2.5 9 12 14l9.5-5z'/><path d='M12 4L2.5 9 12 14l9.5-5zM6.5 11.2v4.6c0 1.4 2.5 3.2 5.5 3.2s5.5-1.8 5.5-3.2v-4.6M21.5 9v5.5'/>`,
     marker: `<path class='f' d='M4 21h9.5l-2-3H6z'/><path d='M14.5 3.5l6 6-8 8H8.5v-4zM12 6l6 6M8.5 17.5L6 21h7.5'/>`,

@@ -23,6 +23,8 @@ services:
         sync: false
       - key: BASICS_AI_API_KEY
         sync: false
+      - key: BASICS_YOUTUBE_API_KEY     # optional: suggested videos per note module
+        sync: false
       # ---- fixed settings for Render's free plan
       - key: BASICS_ENV
         value: production

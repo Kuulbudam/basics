@@ -40,6 +40,7 @@ from app.engine.schemas import (
     MasteryChallenge,
     MasteryGrade,
     Relation,
+    Section,
     TopicMap,
     UnderstandingStage,
     ConceptStage,
@@ -54,7 +55,7 @@ logger = logging.getLogger("basics.engine")
 NOTE_MIN_CHARS = 40
 # Bump when the way notes are mapped changes, so notes mapped the old way can
 # be read again (see app/services/notes.py, MAP_VERSION).
-MAP_VERSION = 2
+MAP_VERSION = 3
 
 
 def split_sections(text: str, size: int, limit: int) -> list[str]:
@@ -97,6 +98,129 @@ def split_sections(text: str, size: int, limit: int) -> list[str]:
     if current and len(sections) < limit:
         sections.append(current)
     return sections[:limit]
+
+
+MAX_SECTIONS = 14
+_SECTION_TARGET = 1500          # characters per module when the engine has to guess
+
+
+def _find_start(text: str, start: str, after: int = 0) -> int:
+    """Offset of `start` (first words of a module) in text, ignoring case and
+    spacing; -1 when it is not there."""
+    words = re.findall(r"\S+", start or "")[:8]
+    if len(words) < 2:
+        return -1
+    pattern = re.compile(r"\s+".join(re.escape(w) for w in words), re.IGNORECASE)
+    found = pattern.search(text, after) or pattern.search(text)
+    return found.start() if found else -1
+
+
+_HEADING = re.compile(r"(?:^|(?<=[\s.!?)]))(\d{1,2})\.\s+(?=[A-Z])")
+_CONNECTORS = {"of", "the", "and", "&", "in", "to", "vs", "vs.", "for", "a", "an", "on", "with", "/", "-"}
+
+
+def numbered_headings(text: str) -> list[Section]:
+    """The note's own numbered headings ("1. Introduction & Structural
+    Organization Human anatomy is ...") as modules. Numbered list items inside
+    the text ("2. Cellular Level: ...") are skipped: they end in a colon or
+    sit too close to the previous heading."""
+    found: list[Section] = []
+    expected, last_at = 1, -10_000
+    for match in _HEADING.finditer(text or ""):
+        number = int(match.group(1))
+        if number != expected or match.start() - last_at < 400:
+            continue
+        words = text[match.end():match.end() + 140].split()
+        title: list[str] = []
+        caps, seen_lower = 0, False
+        for index, word in enumerate(words[:9]):
+            bare = word.strip(",;")
+            if bare.endswith(":"):
+                title = []
+                break                       # "Chemical Level:" is a list item, not a heading
+            is_cap = bare[:1].isupper()
+            if index == 0:
+                title.append(bare)
+            elif is_cap and seen_lower:
+                break                       # sentence-case title over; the text starts
+            elif bare.lower() in _CONNECTORS:
+                title.append(bare)
+            elif is_cap:
+                caps += 1
+                title.append(bare)
+            elif caps:
+                title = title[:-1]          # Title Case title: its last capital word starts the text
+                break
+            else:
+                seen_lower = True
+                title.append(bare)
+        while title and title[-1].lower() in _CONNECTORS:
+            title.pop()
+        if not title:
+            continue
+        found.append(Section(title=" ".join(title)[:60], start=text[match.start():match.start() + 60], at=match.start()))
+        expected, last_at = number + 1, match.start()
+    return found if len(found) >= 2 else []
+
+
+def fallback_sections(text: str, names: list[str]) -> list[Section]:
+    """Modules when the model gave none: the note's own numbered headings if it
+    has them, else parts of about _SECTION_TARGET characters cut at sentence
+    ends, each titled by the first key concept it mentions."""
+    text = text or ""
+    headed = numbered_headings(text)
+    if headed:
+        if headed[0].at > 0:
+            if headed[0].at < 400:
+                headed[0] = headed[0].model_copy(update={"at": 0})
+            else:
+                headed.insert(0, Section(title="Overview", start=text[:60], at=0))
+        return headed[:MAX_SECTIONS]
+    cuts = [0]
+    for match in re.finditer(r"(?<=[.!?])\s+|\n\s*\n", text):
+        if match.end() - cuts[-1] >= _SECTION_TARGET and len(text) - match.end() > _SECTION_TARGET // 3:
+            cuts.append(match.end())
+    cuts = cuts[:MAX_SECTIONS]
+    lowered = text.lower()
+    sections, used = [], set()
+    for i, at in enumerate(cuts):
+        end = cuts[i + 1] if i + 1 < len(cuts) else len(text)
+        title = next(
+            (n for n in names if n.lower() not in used and 0 <= lowered.find(n.lower(), at) < end),
+            None,
+        )
+        if title:
+            used.add(title.lower())
+        title = (title[:1].upper() + title[1:]) if title else f"Part {i + 1}"
+        sections.append(Section(title=title, start=text[at:at + 60], at=at))
+    return sections
+
+
+def clean_sections(text: str, raw: list[Section], names: list[str]) -> list[Section]:
+    """Keep modules whose first words really occur in the note, in reading
+    order, with the first one starting at the start of the note."""
+    found: list[Section] = []
+    after = 0
+    for section in raw:
+        title = " ".join((section.title or "").split())[:60]
+        at = _find_start(text, section.start, after)
+        if not title or at < 0:
+            continue
+        found.append(Section(title=title, start=text[at:at + 60], at=at))
+        after = at
+    found.sort(key=lambda s: s.at)
+    tidy: list[Section] = []
+    for section in found:
+        if tidy and section.at - tidy[-1].at < 120:
+            continue                    # two modules on the same spot
+        tidy.append(section)
+    if len(tidy) < 2 and len(text) > 2 * _SECTION_TARGET:
+        return fallback_sections(text, names)
+    if not tidy:
+        return fallback_sections(text, names)
+    if tidy[0].at > 0:
+        tidy[0] = tidy[0].model_copy(update={"at": 0, "start": text[:60]})
+    return tidy[:MAX_SECTIONS]
 
 
 def merge_maps(base: TopicMap, extra: TopicMap) -> TopicMap:
@@ -144,6 +268,7 @@ def merge_maps(base: TopicMap, extra: TopicMap) -> TopicMap:
     return base.model_copy(update={
         "nodes": list(base.nodes) + added,
         "highlights": list(base.highlights) + highlights,
+        "sections": list(base.sections) + list(extra.sections),
     })
 MIN_ANSWER_CHARS = 15
 
@@ -701,6 +826,10 @@ class BasicsEngine:
             lineage=raw.lineage[:3],
             nodes=cleaned,
             highlights=highlights,
+            sections=(
+                clean_sections(text, raw.sections, [n.name for n in cleaned if n.id != anchor_id])
+                if kind == "note" else []
+            ),
             warnings=warnings,
         )
 
