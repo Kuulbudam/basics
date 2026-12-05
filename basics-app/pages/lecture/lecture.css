@@ -192,7 +192,7 @@ button.k:focus-visible {
   right: 20px;
   bottom: -30px;
   font-size: 150px;
-  font-weight: 800;
+  font-weight:650;
   color: var(--tint2);
   opacity: .7;
   line-height: 1;
@@ -631,8 +631,8 @@ button.k:focus-visible {
 
 .note h3 {
   font-family:var(--disp);
-  font-stretch:110%;
-  font-weight:800;
+  font-stretch:104%;
+  font-weight:650;
   letter-spacing:-.02em;
   color:var(--tx)!important;
 }
@@ -687,7 +687,7 @@ button.k {
 }
 
 .b, .tag, .sbx-lab, .sbx-role, .tb th, .lh .eb, .th>span, .tl2 .sec {
-  font-stretch:112%;
+  font-stretch:104%;
 }
 
 .btn, .cta, .chips button, .tabs button, .nv, .sbx-create, .tog {

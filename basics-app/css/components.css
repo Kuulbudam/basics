@@ -427,7 +427,7 @@
   display:inline-flex;
   align-items:center;
   gap:9px;
-  font-weight:800;
+  font-weight:650;
   font-size:17px;
   letter-spacing:-.03em;
   color:var(--tx);
@@ -453,14 +453,14 @@
 
 main h1, .lg2 h2, .lg h2, #panel h2 {
   font-family:var(--disp);
-  font-stretch:118%;
-  font-weight:900;
-  letter-spacing:-.045em;
+  font-stretch:104%;
+  font-weight:700;
+  letter-spacing:-.025em;
   line-height:1.02;
 }
 
 main h1 {
-  font-size:clamp(30px,3.3vw,46px);
+  font-size:clamp(26px,2.5vw,36px);
 }
 
 .sub {
@@ -474,9 +474,9 @@ main h1 {
 
 .big {
   font-family:var(--disp);
-  font-stretch:110%;
-  font-weight:800;
-  letter-spacing:-.035em;
+  font-stretch:104%;
+  font-weight:650;
+  letter-spacing:-.02em;
   color:var(--tx);
 }
 
@@ -565,8 +565,8 @@ main h1 {
 
 .hero b {
   font-family:var(--disp);
-  font-stretch:110%;
-  font-weight:800;
+  font-stretch:104%;
+  font-weight:650;
   letter-spacing:-.02em;
 }
 

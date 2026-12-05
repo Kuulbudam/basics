@@ -89,9 +89,9 @@
 
 .ac b {
   font-family:var(--disp);
-  font-stretch:110%;
+  font-stretch:104%;
   font-size:22px;
-  font-weight:800;
+  font-weight:650;
   letter-spacing:-.03em;
 }
 

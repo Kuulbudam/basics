@@ -27,9 +27,9 @@
 }
 
 .cc3-code {
-  font-stretch:112%;
-  font-weight:800;
-  font-size:22px;
+  font-stretch:104%;
+  font-weight:650;
+  font-size:19px;
   letter-spacing:-.03em;
 }
 
@@ -42,7 +42,7 @@
 }
 
 .cc3-stats .big {
-  font-size:24px;
+  font-size:21px;
   margin-top:2px;
 }
 
@@ -92,10 +92,10 @@
 
 .card.streak b {
   font-family:var(--disp);
-  font-stretch:118%;
-  font-weight:900;
-  font-size:clamp(24px,2.4vw,32px);
-  letter-spacing:-.04em;
+  font-stretch:104%;
+  font-weight:700;
+  font-size:clamp(20px,1.9vw,26px);
+  letter-spacing:-.025em;
   line-height:1.05;
   color:#fff;
 }

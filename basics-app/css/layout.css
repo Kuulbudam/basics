@@ -420,10 +420,10 @@ span#role {
 
 .sbx-brand {
   font-family:var(--disp);
-  font-stretch:112%;
-  font-weight:900;
+  font-stretch:104%;
+  font-weight:700;
   font-size:24px;
-  letter-spacing:-.04em;
+  letter-spacing:-.025em;
   line-height:1;
 }
 
@@ -539,7 +539,7 @@ span#role {
   background:var(--crt);
   color:var(--onc);
   font-size:11px;
-  font-weight:800;
+  font-weight:650;
   display:inline-grid;
   place-items:center;
 }
@@ -566,7 +566,7 @@ span#role {
   border-radius:50%;
   display:grid;
   place-items:center;
-  font-weight:800;
+  font-weight:650;
   color:#fff;
   background:linear-gradient(135deg,var(--crt),#7a2cff);
   flex:none;
