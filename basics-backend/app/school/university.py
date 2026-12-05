@@ -131,8 +131,8 @@ def delete_department(db: Database, ctx: Ctx, dept_id: str) -> None:
 # ---------------------------------------------------------------- courses
 
 def course_code(value) -> str:
-    raw = " ".join(str(value or "").upper().split())
-    m = re.fullmatch(r"([A-Z]{2,5})\s*-?\s*(\d{3}[A-Z]?)", raw)
+    raw = " ".join(str(value or "")[:40].upper().split())
+    m = re.fullmatch(r"([A-Z]{2,5})[ -]{0,3}(\d{3}[A-Z]?)", raw)
     return f"{m.group(1)} {m.group(2)}" if m else raw[:16]
 
 
