@@ -415,4 +415,16 @@ MIGRATIONS: list[tuple[str, list[str]]] = [
             "CREATE INDEX ix_learner_script_units_unit ON learner_script_units(unit_id)",
         ],
     ),
+    (
+        "0004_video_suggestions",
+        [
+            # YouTube search results per query, kept for a while so a busy note
+            # does not spend the daily YouTube quota again and again.
+            """CREATE TABLE video_searches (
+                query TEXT PRIMARY KEY,
+                results_json TEXT NOT NULL,
+                fetched_at TEXT NOT NULL
+            )""",
+        ],
+    ),
 ]

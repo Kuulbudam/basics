@@ -10,6 +10,7 @@ from app.core.context import Ctx
 from app.core.db import get_db
 from app.core.deps import require_user
 from app.services import notes as notes_service
+from app.services import videos as videos_service
 
 router = APIRouter(prefix="/notes", tags=["Notes and the Basics Thread"])
 
@@ -138,3 +139,9 @@ def add_comment(note_id: str, body: CommentBody, ctx: Ctx = Depends(require_user
 @router.post("/{note_id}/comments/{comment_id}/like")
 def like(note_id: str, comment_id: str, ctx: Ctx = Depends(require_user)):
     return notes_service.toggle_like(get_db(), ctx, note_id, comment_id)
+
+
+@router.get("/{note_id}/videos")
+def module_videos(note_id: str, module: int = 0, ctx: Ctx = Depends(require_user)):
+    """Suggested YouTube videos for one module of the note (off without a YouTube key)."""
+    return videos_service.for_module(get_db(), ctx, note_id, module)

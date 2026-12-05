@@ -47,6 +47,13 @@ class Highlight(BaseModel):
     node: str
 
 
+class Section(BaseModel):
+    """A module of a note: its title and where it starts in the note text."""
+    title: str
+    start: str = ""                         # first words of the module, verbatim
+    at: int = 0                             # character offset in the note (set by the engine)
+
+
 class TopicMap(BaseModel):
     kind: str = "note"                      # note | question
     topic: str
@@ -55,6 +62,7 @@ class TopicMap(BaseModel):
     lineage: list[str] = Field(default_factory=list)
     nodes: list[MapNode]
     highlights: list[Highlight] = Field(default_factory=list)
+    sections: list[Section] = Field(default_factory=list)   # notes only: modules in reading order
     warnings: list[str] = Field(default_factory=list)
 
 

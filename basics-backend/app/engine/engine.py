@@ -40,6 +40,7 @@ from app.engine.schemas import (
     MasteryChallenge,
     MasteryGrade,
     Relation,
+    Section,
     TopicMap,
     UnderstandingStage,
     ConceptStage,
@@ -52,6 +53,223 @@ from app.schemas.reasoning import ReasoningAnalysis, StudentAttempt
 logger = logging.getLogger("basics.engine")
 
 NOTE_MIN_CHARS = 40
+# Bump when the way notes are mapped changes, so notes mapped the old way can
+# be read again (see app/services/notes.py, MAP_VERSION).
+MAP_VERSION = 3
+
+
+def split_sections(text: str, size: int, limit: int) -> list[str]:
+    """Cut a long note into parts of at most `size` characters, at paragraph
+    breaks where possible, else at sentence ends, else at spaces. At most
+    `limit` parts; anything past them is not read."""
+    text = (text or "").strip()
+    if len(text) <= size:
+        return [text] if text else []
+
+    pieces: list[str] = []
+    for para in re.split(r"\n\s*\n", text):
+        para = para.strip()
+        if not para:
+            continue
+        if len(para) <= size:
+            pieces.append(para)
+            continue
+        for sentence in re.split(r"(?<=[.!?])\s+", para):
+            while len(sentence) > size:
+                cut = sentence.rfind(" ", 0, size)
+                cut = cut if cut > size // 2 else size
+                pieces.append(sentence[:cut])
+                sentence = sentence[cut:].strip()
+            if sentence:
+                pieces.append(sentence)
+
+    sections: list[str] = []
+    current = ""
+    for piece in pieces:
+        joiner = "\n\n" if current else ""
+        if len(current) + len(joiner) + len(piece) <= size:
+            current += joiner + piece
+        else:
+            if current:
+                sections.append(current)
+            current = piece
+        if len(sections) >= limit:
+            break
+    if current and len(sections) < limit:
+        sections.append(current)
+    return sections[:limit]
+
+
+MAX_SECTIONS = 14
+_SECTION_TARGET = 1500          # characters per module when the engine has to guess
+
+
+def _find_start(text: str, start: str, after: int = 0) -> int:
+    """Offset of `start` (first words of a module) in text, ignoring case and
+    spacing; -1 when it is not there."""
+    words = re.findall(r"\S+", start or "")[:8]
+    if len(words) < 2:
+        return -1
+    pattern = re.compile(r"\s+".join(re.escape(w) for w in words), re.IGNORECASE)
+    found = pattern.search(text, after) or pattern.search(text)
+    return found.start() if found else -1
+
+
+_HEADING = re.compile(r"(?:^|(?<=[\s.!?)]))(\d{1,2})\.\s+(?=[A-Z])")
+_CONNECTORS = {"of", "the", "and", "&", "in", "to", "vs", "vs.", "for", "a", "an", "on", "with", "/", "-"}
+
+
+def numbered_headings(text: str) -> list[Section]:
+    """The note's own numbered headings ("1. Introduction & Structural
+    Organization Human anatomy is ...") as modules. Numbered list items inside
+    the text ("2. Cellular Level: ...") are skipped: they end in a colon or
+    sit too close to the previous heading."""
+    found: list[Section] = []
+    expected, last_at = 1, -10_000
+    for match in _HEADING.finditer(text or ""):
+        number = int(match.group(1))
+        if number != expected or match.start() - last_at < 400:
+            continue
+        words = text[match.end():match.end() + 140].split()
+        title: list[str] = []
+        caps, seen_lower = 0, False
+        for index, word in enumerate(words[:9]):
+            bare = word.strip(",;")
+            if bare.endswith(":"):
+                title = []
+                break                       # "Chemical Level:" is a list item, not a heading
+            is_cap = bare[:1].isupper()
+            if index == 0:
+                title.append(bare)
+            elif is_cap and seen_lower:
+                break                       # sentence-case title over; the text starts
+            elif bare.lower() in _CONNECTORS:
+                title.append(bare)
+            elif is_cap:
+                caps += 1
+                title.append(bare)
+            elif caps:
+                title = title[:-1]          # Title Case title: its last capital word starts the text
+                break
+            else:
+                seen_lower = True
+                title.append(bare)
+        while title and title[-1].lower() in _CONNECTORS:
+            title.pop()
+        if not title:
+            continue
+        found.append(Section(title=" ".join(title)[:60], start=text[match.start():match.start() + 60], at=match.start()))
+        expected, last_at = number + 1, match.start()
+    return found if len(found) >= 2 else []
+
+
+def fallback_sections(text: str, names: list[str]) -> list[Section]:
+    """Modules when the model gave none: the note's own numbered headings if it
+    has them, else parts of about _SECTION_TARGET characters cut at sentence
+    ends, each titled by the first key concept it mentions."""
+    text = text or ""
+    headed = numbered_headings(text)
+    if headed:
+        if headed[0].at > 0:
+            if headed[0].at < 400:
+                headed[0] = headed[0].model_copy(update={"at": 0})
+            else:
+                headed.insert(0, Section(title="Overview", start=text[:60], at=0))
+        return headed[:MAX_SECTIONS]
+    cuts = [0]
+    for match in re.finditer(r"(?<=[.!?])\s+|\n\s*\n", text):
+        if match.end() - cuts[-1] >= _SECTION_TARGET and len(text) - match.end() > _SECTION_TARGET // 3:
+            cuts.append(match.end())
+    cuts = cuts[:MAX_SECTIONS]
+    lowered = text.lower()
+    sections, used = [], set()
+    for i, at in enumerate(cuts):
+        end = cuts[i + 1] if i + 1 < len(cuts) else len(text)
+        title = next(
+            (n for n in names if n.lower() not in used and 0 <= lowered.find(n.lower(), at) < end),
+            None,
+        )
+        if title:
+            used.add(title.lower())
+        title = (title[:1].upper() + title[1:]) if title else f"Part {i + 1}"
+        sections.append(Section(title=title, start=text[at:at + 60], at=at))
+    return sections
+
+
+def clean_sections(text: str, raw: list[Section], names: list[str]) -> list[Section]:
+    """Keep modules whose first words really occur in the note, in reading
+    order, with the first one starting at the start of the note."""
+    found: list[Section] = []
+    after = 0
+    for section in raw:
+        title = " ".join((section.title or "").split())[:60]
+        at = _find_start(text, section.start, after)
+        if not title or at < 0:
+            continue
+        found.append(Section(title=title, start=text[at:at + 60], at=at))
+        after = at
+    found.sort(key=lambda s: s.at)
+    tidy: list[Section] = []
+    for section in found:
+        if tidy and section.at - tidy[-1].at < 120:
+            continue                    # two modules on the same spot
+        tidy.append(section)
+    if len(tidy) < 2 and len(text) > 2 * _SECTION_TARGET:
+        return fallback_sections(text, names)
+    if not tidy:
+        return fallback_sections(text, names)
+    if tidy[0].at > 0:
+        tidy[0] = tidy[0].model_copy(update={"at": 0, "start": text[:60]})
+    return tidy[:MAX_SECTIONS]
+
+
+def merge_maps(base: TopicMap, extra: TopicMap) -> TopicMap:
+    """Fold the map of a later part of a note into the map of the first part.
+    Concepts already known keep their first id; the part's own anchor (and any
+    root) hangs under the note's anchor."""
+    have: dict[str, str] = {}
+    for node in base.nodes:
+        have[slug(node.name)] = node.id
+        have[slug(node.id)] = node.id
+
+    remap: dict[str, str] = {}
+    added = []
+    for node in extra.nodes:
+        if node.id == extra.anchor or node.parent is None:
+            known = have.get(slug(node.name))
+            remap[node.id] = known or base.anchor
+            if known or node.id == extra.anchor:
+                continue
+        key = slug(node.name)
+        if key in have:
+            remap[node.id] = have[key]
+            continue
+        new_id = slug(node.id) or key
+        while new_id in have.values():
+            new_id += "-b"
+        remap[node.id] = new_id
+        have[key] = new_id
+        have[slug(new_id)] = new_id
+        added.append(node.model_copy(update={"id": new_id}))
+
+    def fix(ref: str | None) -> str | None:
+        if not ref:
+            return ref
+        return remap.get(ref) or have.get(slug(ref)) or ref
+
+    added = [
+        node.model_copy(update={
+            "parent": fix(node.parent) or base.anchor,
+            "relations": [r.model_copy(update={"target": fix(r.target)}) for r in node.relations],
+        })
+        for node in added
+    ]
+    highlights = [h.model_copy(update={"node": fix(h.node)}) for h in extra.highlights]
+    return base.model_copy(update={
+        "nodes": list(base.nodes) + added,
+        "highlights": list(base.highlights) + highlights,
+        "sections": list(base.sections) + list(extra.sections),
+    })
 MIN_ANSWER_CHARS = 15
 
 
@@ -451,6 +669,7 @@ class BasicsEngine:
         subject: str,
         kind: str,
         warnings: list[str] | None = None,
+        max_nodes: int | None = None,
     ) -> TopicMap:
         """Make a model-written map safe: unique slug ids, valid parents and
         relations, no cycles, no sentence-shaped nodes, one-sentence verbatim
@@ -474,7 +693,7 @@ class BasicsEngine:
             idmap[node_id] = node_id
             nodes.append(node.model_copy(update={"id": node_id}))
 
-            if len(nodes) >= self.settings.max_map_nodes:
+            if len(nodes) >= (max_nodes or self.settings.max_map_nodes):
                 break
 
         if not nodes:
@@ -607,6 +826,10 @@ class BasicsEngine:
             lineage=raw.lineage[:3],
             nodes=cleaned,
             highlights=highlights,
+            sections=(
+                clean_sections(text, raw.sections, [n.name for n in cleaned if n.id != anchor_id])
+                if kind == "note" else []
+            ),
             warnings=warnings,
         )
 
@@ -627,19 +850,25 @@ class BasicsEngine:
             )
 
         note_id = _digest(
-            P.PROMPT_VERSION, scope, subject, title or "", text, size=12
+            P.PROMPT_VERSION, f"map{MAP_VERSION}", scope, subject, title or "", text, size=12
         )
         cached = self.notes.get(note_id)
 
         if cached is not None:
             return note_id, cached["map"]
 
+        # A long note is read in parts: the first part sets the main concept,
+        # each later part adds the concepts and highlights it introduces.
+        sections = split_sections(
+            text, self.settings.max_context_chars, self.settings.max_note_sections
+        )
         payload = {
             "kind": "note",
             "subject": subject,
             "title": title,
-            "text": text[: self.settings.max_context_chars],
+            "text": sections[0],
             "max_nodes": self.settings.max_map_nodes,
+            "part": (1, len(sections)) if len(sections) > 1 else None,
         }
 
         raw, map_warnings = self._call(
@@ -647,7 +876,38 @@ class BasicsEngine:
             payload, quality.check_map,
         )
 
-        topic_map = self._clean_map(raw, text, subject, "note", map_warnings)
+        anchor_name = next((n.name for n in raw.nodes if n.id == raw.anchor), raw.topic)
+        for number, section in enumerate(sections[1:], start=2):
+            part_payload = {
+                "kind": "note",
+                "subject": subject,
+                "title": title,
+                "text": section,
+                "max_nodes": self.settings.max_map_nodes,
+                "anchor_hint": anchor_name,
+                "known": [n.name for n in raw.nodes],
+                "part": (number, len(sections)),
+            }
+            try:
+                part, part_warnings = self._call(
+                    "topic_map", TopicMap, P.topic_map_prompt(part_payload),
+                    part_payload, quality.check_map,
+                )
+            except EngineError as exc:
+                if getattr(exc, "transient", False):
+                    raise
+                map_warnings.append(f"map: part {number} of the note could not be read ({exc}).")
+                continue
+            map_warnings.extend(part_warnings)
+            raw = merge_maps(raw, part)
+
+        if len(text) > sum(len(x) for x in sections) + 2 * len(sections):
+            map_warnings.append("map: the note is longer than the engine reads; the end was skipped.")
+
+        topic_map = self._clean_map(
+            raw, text, subject, "note", map_warnings,
+            max_nodes=self.settings.max_note_nodes if len(sections) > 1 else None,
+        )
         self.notes.put(
             note_id,
             {"map": topic_map, "text": text, "subject": subject, "scope": scope},

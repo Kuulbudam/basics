@@ -186,7 +186,8 @@ MAP_SHAPE = """{
       "relations": [{"target": "id of another node", "kind": "depends on | causes | enables | part of | contrasts with | measures | ...", "explanation": "one sentence"}]
     }
   ],
-  "highlights": [{"phrase": "words copied VERBATIM from the material", "node": "node id"}]
+  "highlights": [{"phrase": "words copied VERBATIM from the material", "node": "node id"}],
+  "sections": [{"title": "2 to 5 word module title", "start": "the first 6 to 10 words of the module, copied VERBATIM"}]
 }"""
 
 
@@ -202,7 +203,12 @@ def topic_map_prompt(payload: dict) -> tuple[str, str]:
         )
         highlight_rule = (
             "highlights: phrases that appear VERBATIM in the note, each linked to a node, "
-            "so the UI can make them clickable."
+            "so the UI can make them clickable. Spread them over the WHOLE material, from "
+            "the first paragraph to the last, with at least one in every paragraph.\n"
+            "- sections: divide the material into modules a student would study one at a time "
+            "(2 to 8, in reading order; follow the note's own headings and numbering when it has "
+            "them). Each title is your own short label (2 to 5 words, no numbering); start is the "
+            "module's first words copied VERBATIM. The first module starts where the material starts."
         )
     else:
         what = (
@@ -210,10 +216,21 @@ def topic_map_prompt(payload: dict) -> tuple[str, str]:
             "Elements are the given quantities, the required quantity, the laws or operations "
             "involved, the units, and the conditions."
         )
-        highlight_rule = "highlights: use [] for a question."
+        highlight_rule = "highlights: use [] for a question. sections: use []."
 
     hint = payload.get("anchor_hint")
     hint_line = f"\nThe anchor is: {hint}." if hint else ""
+    part = payload.get("part")
+    if part:
+        hint_line += (
+            f"\nThis is part {part[0]} of {part[1]} of a longer note. Map the concepts in THIS part."
+        )
+    known = payload.get("known") or []
+    if known:
+        hint_line += (
+            "\nConcepts already mapped from earlier parts (reuse these exact names when they "
+            "appear here, and still highlight them): " + ", ".join(known[:60]) + "."
+        )
 
     user = (
         f"SUBJECT: {payload.get('subject', '')}\n"
