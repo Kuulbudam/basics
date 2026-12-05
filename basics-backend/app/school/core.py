@@ -37,6 +37,11 @@ def text(value, limit: int = 200) -> str:
     return " ".join(str(value or "").split())[:limit]
 
 
+def log_safe(value, limit: int = 300) -> str:
+    """A value fit for one log line: no line breaks that could forge entries."""
+    return str(value or "").replace("\r", " ").replace("\n", " ")[:limit]
+
+
 def email_of(value) -> str:
     try:
         return clean_email(value or "")
@@ -239,7 +244,7 @@ def _invite(email: str, name: str, password: str, school: str, kind: str) -> boo
         send_email(settings, email, f"Your {school} account on Basics", body, secret=password)
         return True
     except Exception:  # the account exists either way; the admin can share the password
-        logger.exception("invite email failed for %s", email)
+        logger.exception("invite email failed for %s", log_safe(email))
         return False
 
 

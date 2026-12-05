@@ -174,7 +174,9 @@ def test_parent_sees_only_their_child_and_pays_online(school, monkeypatch):
     monkeypatch.setattr(money, "get_settings", lambda: dataclasses.replace(config.get_settings(), paystack_secret_key=key))
     monkeypatch.setattr(money, "_paystack", lambda method, path, body=None: {"authorization_url": "https://checkout.paystack.com/x"})
     started = money.start_online_payment(db, mum, inv_id)
-    assert started["authorization_url"].startswith("https://checkout.paystack.com")
+    from urllib.parse import urlparse
+    url = urlparse(started["authorization_url"])
+    assert url.scheme == "https" and url.hostname == "checkout.paystack.com"
     body = json.dumps({"event": "charge.success", "data": {"reference": started["reference"], "status": "success",
                                                            "amount": 5000000, "currency": "NGN"}}).encode()
     refused(lambda: money.paystack_webhook(db, body, "bad"), 403)
