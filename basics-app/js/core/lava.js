@@ -10,7 +10,8 @@
 // liquid, shaded brighter where it is thicker. Drawn close to the screen's
 // real resolution within a pixel budget, only while on screen, ~25 times a
 // second. Colours come from the surface's --lb / --l1..--l3 CSS variables
-// (see css/components.css "Lava lamp surfaces").
+// (see css/components.css "Lava lamp surfaces"). When the theme changes the
+// colours glide to the new ones over about half a second.
 // ======================================================================
 (()=>{
 const SEL='.card.streak,.card.hero,.vid,.sbx-create .tile,.sbx-av,.sqb,#login,.Lpic-a';
@@ -31,7 +32,9 @@ const draw=(o,t)=>{const r=o.el.getBoundingClientRect();if(!r.width||r.bottom<0|
  // Draw close to the screen's real resolution, within a per-lamp pixel budget
  const dpr=Math.min(devicePixelRatio||1,2),BUD=o.small?6000:(o.el.id==='login'?70000:95000),k=Math.min(dpr,Math.sqrt(BUD/(r.width*r.height))),W=Math.max(16,Math.round(r.width*k)),H=Math.max(12,Math.round(r.height*k));
  if(!o.img||o.cv.width!==W||o.cv.height!==H){o.cv.width=W;o.cv.height=H;o.img=o.ctx.createImageData(W,H)}
- if(!o.col||o.age++%90===0)o.col=['--l1','--l2','--l3'].map(v=>rgb(o.el,v));
+ // Colours ease toward the current theme so an accent change flows in, not snaps
+ if(!o.tgt||o.age++%90===0)o.tgt=['--l1','--l2','--l3'].map(v=>rgb(o.el,v));
+ if(!o.col)o.col=o.tgt.map(c=>c.slice());else o.col.forEach((c,i)=>c.forEach((v,j)=>c[j]=v+(o.tgt[i][j]-v)*.16));
  const S=Math.max(Math.min(W,H),Math.sqrt(W*H)*.78),bl=o.B.map(b=>({x:(b.x+Math.sin(t*b.sp*1.3+b.px)*b.sx*.35)*W,y:(.5+Math.sin(t*b.sp+b.ph)*b.amp+Math.sin(t*b.sp*2.7+b.px)*.06)*H,r:b.r*S*(1+.12*Math.sin(t*.4+b.ph)),c:o.col[b.c]}));
  const d=o.img.data,n=bl.length,BX=new Float32Array(n),BY=new Float32Array(n),BR=new Float32Array(n),C0=new Float32Array(n),C1=new Float32Array(n),C2=new Float32Array(n);
  bl.forEach((b,i)=>{BX[i]=b.x;BY[i]=b.y;BR[i]=b.r*b.r;C0[i]=b.c[0];C1[i]=b.c[1];C2[i]=b.c[2]});let p=0;
@@ -42,6 +45,8 @@ const draw=(o,t)=>{const r=o.el.getBoundingClientRect();if(!r.width||r.bottom<0|
  o.ctx.putImageData(o.img,0,0)};
 let last=0;const loop=now=>{if(now-last>40){last=now;const t=now/1000;for(const o of L)if(o.el.isConnected)draw(o,RM?0:t)}if(!RM||!last)requestAnimationFrame(loop)};
 requestAnimationFrame(loop);
+// Re-read colours at once when the theme or accent changes
+window.lavaRefresh=()=>{for(const o of L)o.tgt=null};
 // Drop lamps whose elements were removed by a re-render
 setInterval(()=>{for(let i=L.length-1;i>=0;i--)if(!L[i].el.isConnected)L.splice(i,1)},2000);
 })();

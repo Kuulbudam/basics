@@ -61,20 +61,20 @@
   margin-left:auto;
 }
 
-/* 15 day streak: a fire-coloured lava banner */
+/* 15 day streak: a flame-like lava banner in the chosen accent colour */
 
 .card.streak.has-lava {
-  --lb:#3a0d08;
-  --l1:#ff7a3d;
-  --l2:#ff4d6d;
-  --l3:#ffc06b;
+  --lb:color-mix(in srgb,var(--crt) 28%,#0d0305);
+  --l1:var(--crt);
+  --l2:color-mix(in srgb,var(--crt) 60%,#ffb36b);
+  --l3:color-mix(in srgb,var(--crt) 35%,#ffe7a3);
   color:#fff;
   border:0;
   padding:22px 24px;
 }
 
 :root:not([data-theme="dark"]) .card.streak.has-lava {
-  --lb:#5a1508;
+  --lb:color-mix(in srgb,var(--crt) 55%,#160407);
 }
 
 .card.streak>*:not(.lava) {

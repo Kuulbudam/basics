@@ -891,3 +891,47 @@ main h1 {
   height:100%;
   display:block;
 }
+
+/* ---------- Theme changes ---------- */
+
+/* The new theme is revealed as a growing circle (see themeSwap in js/core/theme.js). */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-new(root) {
+  z-index: 2;
+}
+
+/* Fallback without view transitions: a quick cross-fade of colours. */
+.theming, .theming * {
+  transition: background-color .55s ease, color .55s ease, border-color .55s ease, fill .55s ease, stroke .55s ease !important;
+}
+
+/* The accent picker opens with a small rise, and the chosen swatch holds a ring. */
+#pal:not([hidden]) {
+  animation: palIn .22s cubic-bezier(.2,.8,.2,1);
+}
+
+@keyframes palIn {
+  from { opacity: 0; transform: translateY(-6px) scale(.97); }
+}
+
+.sw {
+  transition: transform .2s cubic-bezier(.2,.8,.2,1), box-shadow .2s;
+}
+
+.sw:hover {
+  transform: scale(1.1);
+}
+
+.sw.on {
+  outline: 0;
+  box-shadow: 0 0 0 3px var(--sf), 0 0 0 5px var(--tx);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #pal:not([hidden]) { animation: none; }
+}

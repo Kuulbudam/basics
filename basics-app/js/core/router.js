@@ -50,6 +50,7 @@ document.addEventListener('click', e => {
     }
     // The sidebar's theme buttons drive the header controls (one source of truth).
     if (t.closest('[data-sbm]')) {
+        window.themeOrigin = t.closest('[data-sbm]');  // reveal grows from this button
         $('header [data-mode]').click();
         return;
     }
