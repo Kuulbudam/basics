@@ -99,7 +99,7 @@
 
 #ddp {
   position: fixed;
-  z-index: 70;
+  z-index: 100; /* above the school pop-up windows (.smodal is 90) */
   background: var(--sf);
   border: 1px solid var(--ln);
   border-radius: 14px;
