@@ -320,6 +320,37 @@ def update_staff(db: Database, ctx: Ctx, user_id: str, data: dict) -> dict:
     return next(s for s in list_staff(db, ctx) if s["id"] == user_id)
 
 
+def reset_password(db: Database, ctx: Ctx, user_id: str) -> dict:
+    """Give someone in this school a new temporary password, shown once to the person resetting it.
+
+    For when email cannot reach them (no email service, a paused provider, a wrong inbox). They
+    must choose their own password at their next sign-in, and every device they were signed in
+    on is signed out.
+    """
+    org_id = org_of(ctx)
+    if user_id == ctx.user_id:
+        raise bad_request("Change your own password from your profile instead.")
+    password = security.temp_password()
+    with db.tx() as c:
+        user = c.one("SELECT id, role, name, email FROM users WHERE id = ? AND organization_id = ?", (user_id, org_id))
+        if not user:
+            raise not_found("That person was not found.")
+        if user["role"] == "admin":
+            if ctx.role != "admin":
+                raise forbidden("Only an administrator can reset another administrator's password.")
+        elif user["role"] in ("staff", "instructor"):
+            P.need(c, ctx, "people", P.EDIT)
+        elif user["role"] in ("student", "parent"):
+            P.need(c, ctx, "students", P.EDIT)
+        else:
+            raise forbidden("This account cannot be reset here.")
+        c.execute("UPDATE users SET password_hash = ?, must_change_password = 1 WHERE id = ?",
+                  (security.hash_password(password), user_id))
+        c.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+        audit(c, org_id, ctx.user_id, "password_reset_by_admin", f"{user['role']}:{user['email']}")
+    return {"id": user_id, "name": user["name"], "email": user["email"], "temporary_password": password}
+
+
 # ---------------------------------------------------------------- classes and terms
 
 def list_classes(db: Database, ctx: Ctx) -> list[dict]:

@@ -338,3 +338,29 @@ def test_audit_log_records_money_actions(school):
     log = core.list_audit(db, admin)
     assert any(e["action"] == "fee_item_saved" for e in log)
     refused(lambda: core.list_audit(db, school["bursar"]), 403)
+
+
+def test_an_admin_can_reset_a_password_when_email_cannot_reach_someone(school):
+    db, admin = school["db"], school["admin"]
+    from app.core import security
+    with db.tx() as c:
+        c.execute("UPDATE users SET must_change_password = 0, password_hash = ? WHERE email = 'bursar@vic.edu'",
+                  (security.hash_password("Old-pass-1234"),))
+    bursar_id = school["bursar"].user_id
+    sign_in(db, "bursar@vic.edu", "Old-pass-1234", account_type="staff")
+
+    out = core.reset_password(db, admin, bursar_id)
+    assert out["temporary_password"] and out["email"] == "bursar@vic.edu"
+    refused(lambda: sign_in(db, "bursar@vic.edu", "Old-pass-1234", account_type="staff"))
+    session = sign_in(db, "bursar@vic.edu", out["temporary_password"], account_type="staff")
+    assert session["user"]["must_change_password"] is True
+    with db.reader() as c:
+        assert c.scalar("SELECT COUNT(*) FROM audit_log WHERE action = 'password_reset_by_admin'") == 1
+
+    # students too; but not yourself, not an admin unless you are one, and not without permission
+    assert core.reset_password(db, admin, school["ann"].user_id)["temporary_password"]
+    refused(lambda: core.reset_password(db, admin, admin.user_id), 400)
+    refused(lambda: core.reset_password(db, school["cleaner"], bursar_id), 403)
+    refused(lambda: core.reset_password(db, school["hr"], admin.user_id), 403)
+    other = make_school(db, "Elsewhere", "else")
+    refused(lambda: core.reset_password(db, other["admin"], bursar_id), 404)

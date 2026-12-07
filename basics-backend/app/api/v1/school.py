@@ -66,6 +66,11 @@ def update_staff(user_id: str, body: dict = J, ctx: Ctx = Depends(require_user))
     return core.update_staff(get_db(), ctx, user_id, body)
 
 
+@router.post("/people/{user_id}/reset-password")
+def reset_password(user_id: str, ctx: Ctx = Depends(require_user)):
+    return core.reset_password(get_db(), ctx, user_id)
+
+
 @router.post("/announce")
 def announce(body: dict = J, ctx: Ctx = Depends(require_user)):
     return core.announce(get_db(), ctx, body)
