@@ -352,7 +352,7 @@
   opacity: 0;
   pointer-events: none;
   transition: .2s;
-  z-index: 60;
+  z-index: 110; /* above pop-up windows (.smodal 90) and dropdowns (100), so errors are never hidden */
 }
 
 #toast.show {
