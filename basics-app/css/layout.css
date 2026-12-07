@@ -914,7 +914,7 @@ svg .f {
    rail cannot clip it (see js/core/router.js). */
 #railtip {
   position:fixed;
-  z-index:95;
+  z-index:var(--z-tip);
   padding:5px 10px;
   border-radius:8px;
   background:var(--tx);

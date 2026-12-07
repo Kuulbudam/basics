@@ -1,6 +1,20 @@
 /* Base styles: colour variables (light + dark), reset, typography. */
 
 
+/* Layer order for everything that floats above the page. Always use these,
+   never a bare number, so a pop-up can never cover a menu or a message. */
+:root {
+  --z-header: 20;
+  --z-sidebar: 26;
+  --z-fab: 27;
+  --z-screen: 40;   /* sign-in screen */
+  --z-landing: 45;  /* landing page */
+  --z-window: 90;   /* pop-up windows (.smodal), video player */
+  --z-tip: 95;      /* hover labels */
+  --z-menu: 100;    /* dropdown lists, theme palette */
+  --z-toast: 110;   /* messages: always on top */
+}
+
 :root {
   --bg: #f7f8fc;
   --sf: #fff;

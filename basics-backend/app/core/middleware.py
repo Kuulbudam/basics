@@ -100,7 +100,10 @@ class SecurityMiddleware:
                     add("cache-control", "no-store")
                 else:
                     add("content-security-policy", self.csp)
-                    if path.endswith((".html", "/")):
+                    # Re-check the app's own files on every load (a cheap 304 when
+                    # unchanged), so a deploy reaches browsers at once instead of
+                    # an old stylesheet or script lingering until a hard refresh.
+                    if path.endswith((".html", "/", ".css", ".js")):
                         add("cache-control", "no-cache")
                 message = {**message, "headers": out}
             await send(message)

@@ -352,7 +352,7 @@
   opacity: 0;
   pointer-events: none;
   transition: .2s;
-  z-index: 110; /* above pop-up windows (.smodal 90) and dropdowns (100), so errors are never hidden */
+  z-index: var(--z-toast);
 }
 
 #toast.show {
@@ -372,7 +372,7 @@
   position: fixed;
   top: calc(62px + env(safe-area-inset-top,0px));
   right: 16px;
-  z-index: 40;
+  z-index: var(--z-menu);
   background: var(--sf);
   border: 1px solid var(--ln);
   border-radius: 16px;
