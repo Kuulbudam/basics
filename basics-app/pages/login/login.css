@@ -4,7 +4,7 @@
 #login {
   position: fixed;
   inset: 0;
-  z-index: 40;
+  z-index: var(--z-screen);
   background: var(--bg);
   display: flex;
   align-items: center;

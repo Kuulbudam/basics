@@ -1072,7 +1072,7 @@ button.k {
 .ytm {
   position:fixed;
   inset:0;
-  z-index:100;
+  z-index:var(--z-window);
   display:grid;
   place-items:center;
   padding:24px;

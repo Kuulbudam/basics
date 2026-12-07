@@ -384,3 +384,16 @@ def test_a_pdf_script_becomes_one_page_per_pdf_page():
         assert sub.status_code == 200, sub.text
         assert get_db().scalar("SELECT COUNT(*) FROM submission_files WHERE submission_id = ?", (sub.json()["id"],)) == 2
         assert sub.json()["status"] == "Ungraded"
+
+
+def test_app_files_are_rechecked_so_a_deploy_reaches_browsers_at_once():
+    client = client_for()
+    for path in ("/app/", "/app/css/dropdown.css", "/app/js/core/utils.js"):
+        response = client.get(path)
+        assert response.status_code == 200, path
+        assert response.headers.get("cache-control") == "no-cache", path
+    # Unchanged files are answered with a cheap 304, so re-checking costs little.
+    first = client.get("/app/css/dropdown.css")
+    tag = first.headers.get("etag")
+    assert tag
+    assert client.get("/app/css/dropdown.css", headers={"if-none-match": tag}).status_code == 304
