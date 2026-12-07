@@ -329,3 +329,17 @@ function registerRecordPages() {
         PARENT_PAGE['rec-' + m.key] = 'shub';
     });
 }
+
+// "Reset password": a new temporary password, shown once, for when email cannot reach someone.
+async function resetPasswordFor(id, who) {
+    if (!confirm(`Give ${who} a new temporary password? Their old password stops working and they are signed out everywhere.`)) return;
+    const r = await attempt(() => api.post(`/api/school/people/${id}/reset-password`, {}));
+    if (!r) return;
+    openModal(`<h2>New temporary password</h2><p>Share this with ${E(r.name)} (${E(r.email)}) yourself. It is shown only once. They will choose their own password when they sign in.</p><p class='stemp'>${E(r.temporary_password)}</p><div class='sform-foot'><button class='btn p' data-mclose>Done</button></div>`);
+}
+document.addEventListener('click', e => {
+    const b = e.target.closest('[data-pwreset]');
+    if (!b) return;
+    e.preventDefault();
+    resetPasswordFor(b.dataset.pwreset, b.dataset.who || 'this person');
+});
