@@ -402,6 +402,7 @@ def save_class(db: Database, ctx: Ctx, class_id: str | None, data: dict) -> dict
             c.execute("INSERT INTO school_classes (id, organization_id, name, section, form_teacher_id, department, level, created_at) "
                       "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (class_id, org_id, name, section, teacher, department, level, iso()))
         if "students" in data:
+            before = {r["student_id"] for r in c.query("SELECT student_id FROM class_students WHERE class_id = ?", (class_id,))}
             ids = [s for s in dict.fromkeys(data.get("students") or []) if s]
             if ids:
                 marks = ",".join("?" * len(ids))
@@ -415,7 +416,11 @@ def save_class(db: Database, ctx: Ctx, class_id: str | None, data: dict) -> dict
             c.execute("DELETE FROM class_students WHERE class_id = ?", (class_id,))
             for sid in ids:
                 c.execute("INSERT INTO class_students (class_id, student_id) VALUES (?, ?)", (class_id, sid))
-            from app.services.courses import enrol_class
+            from app.services.courses import enrol_class, leave_class_courses
+            for sid in ids:
+                leave_class_courses(c, sid, class_id)
+            for sid in before - set(ids):
+                leave_class_courses(c, sid, None)
             enrol_class(c, class_id)
         audit(c, org_id, ctx.user_id, "class_saved", name)
     return next(k for k in list_classes(db, ctx) if k["id"] == class_id)
@@ -508,11 +513,18 @@ def save_term(db: Database, ctx: Ctx, term_id: str | None, data: dict) -> dict:
             c.execute("INSERT INTO terms (id, organization_id, session, name, starts_on, ends_on, created_at) "
                       "VALUES (?, ?, ?, ?, ?, ?, ?)",
                       (term_id, org_id, session, name, text(data.get("starts_on"), 10), text(data.get("ends_on"), 10), iso()))
-        if data.get("current") or not c.scalar("SELECT COUNT(*) FROM terms WHERE organization_id = ? AND is_current = 1", (org_id,)):
+        was = c.one("SELECT id FROM terms WHERE organization_id = ? AND is_current = 1", (org_id,))
+        changed = False
+        if data.get("current") or not was:
             c.execute("UPDATE terms SET is_current = CASE WHEN id = ? THEN 1 ELSE 0 END WHERE organization_id = ?",
                       (term_id, org_id))
+            changed = bool(was) and was["id"] != term_id
+        if changed and I.is_university(c, org_id):
+            from app.school.university import new_semester_enrolments
+            new_semester_enrolments(c, org_id, term_id)
         audit(c, org_id, ctx.user_id, "term_saved", f"{session} {name}")
-    return next(t for t in list_terms(db, ctx) if t["id"] == term_id)
+    out = next(t for t in list_terms(db, ctx) if t["id"] == term_id)
+    return {**out, "started": changed}
 
 
 def current_term(c: Conn, org_id: str, term_id: str | None = None) -> dict:
@@ -606,9 +618,10 @@ def save_student_profile(db: Database, ctx: Ctx, student_id: str, data: dict) ->
             if class_id and not c.one("SELECT id FROM school_classes WHERE id = ? AND organization_id = ?", (class_id, org_id)):
                 raise bad_request("That class does not exist.")
             c.execute("DELETE FROM class_students WHERE student_id = ?", (student_id,))
+            from app.services.courses import enrol_class, leave_class_courses
+            leave_class_courses(c, student_id, class_id)
             if class_id:
                 c.execute("INSERT INTO class_students (class_id, student_id) VALUES (?, ?)", (class_id, student_id))
-                from app.services.courses import enrol_class
                 enrol_class(c, class_id, student_id)
         audit(c, org_id, ctx.user_id, "student_profile_saved", f"{user['name']}: {', '.join(sorted(data))}")
     return next(s for s in list_students(db, ctx) if s["id"] == student_id)
@@ -620,9 +633,10 @@ def _place_student(c: Conn, org_id: str, student_id: str, *, uni: bool, departme
     else:
         group = class_id
     c.execute("DELETE FROM class_students WHERE student_id = ?", (student_id,))
+    from app.services.courses import enrol_class, leave_class_courses
+    leave_class_courses(c, student_id, group)
     if group:
         c.execute("INSERT INTO class_students (class_id, student_id) VALUES (?, ?)", (group, student_id))
-        from app.services.courses import enrol_class
         enrol_class(c, group, student_id)
 
 

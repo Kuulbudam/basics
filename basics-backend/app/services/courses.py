@@ -47,7 +47,7 @@ def _serialize(rows: list[dict], schedule: dict, extra: dict | None = None) -> l
 
 _BASE = (
     "SELECT c.*, u.name AS instructor_name, k.name AS class_name, "
-    "(SELECT COUNT(*) FROM enrollments e WHERE e.course_id = c.id) AS students "
+    "(SELECT COUNT(*) FROM enrollments e WHERE e.course_id = c.id AND e.ended_at IS NULL) AS students "
     "FROM courses c LEFT JOIN users u ON u.id = c.instructor_id LEFT JOIN school_classes k ON k.id = c.school_class_id "
 )
 
@@ -65,11 +65,46 @@ def list_courses(db: Database, ctx: Ctx) -> list[dict]:
             )
         else:
             rows = c.query(
-                _BASE + "JOIN enrollments en ON en.course_id = c.id "
+                _BASE + "JOIN enrollments en ON en.course_id = c.id AND en.ended_at IS NULL "
                 "WHERE c.organization_id = ? AND c.status <> 'Practice' AND en.user_id = ? ORDER BY c.code",
                 (org_id, ctx.user_id),
             )
+            kept = kept_course_ids(c, ctx.user_id)
+            if kept:
+                marks = ",".join("?" * len(kept))
+                earlier = c.query(_BASE + f"WHERE c.id IN ({marks}) ORDER BY c.code", tuple(kept))
+                out = _serialize(rows, _schedule(c, [r["id"] for r in rows]))
+                return out + [{**x, "earlier": True, "schedule": []} for x in _serialize(earlier, {})]
         return _serialize(rows, _schedule(c, [r["id"] for r in rows]))
+
+
+def stage_of(section: str | None, name: str | None) -> str:
+    """Primary, junior secondary or senior secondary, from the class's section or its name
+    (JSS 1A, SS 2B, Primary 4, Basic 7...). Unknown classes are their own stage."""
+    text = f"{section or ''} {name or ''}".strip().lower().replace(".", "")
+    words = text.replace("-", " ").split()
+    first = words[0] if words else ""
+    if "junior" in text or first.startswith(("jss", "js", "jhs")) or (first == "basic" and any(w in ("7", "8", "9") for w in words)):
+        return "junior"
+    if "senior" in text or first.startswith(("sss", "ss", "shs")):
+        return "senior"
+    if "primary" in text or "nursery" in text or first.startswith(("pry", "basic", "kg", "year", "grade")):
+        return "primary"
+    return "other:" + (name or "").lower()
+
+
+def kept_course_ids(c, student_id: str) -> list[str]:
+    """Courses from a student's earlier classes in the same stage (JSS 1 and JSS 2 for a JSS 3
+    student): theirs to revise, read-only, until they move to the next stage."""
+    now = c.one("SELECT k.section, k.name FROM class_students cs JOIN school_classes k ON k.id = cs.class_id "
+                "WHERE cs.student_id = ?", (student_id,))
+    if not now:
+        return []
+    stage = stage_of(now["section"], now["name"])
+    rows = c.query("SELECT co.id, k.section, k.name FROM enrollments e JOIN courses co ON co.id = e.course_id "
+                   "JOIN school_classes k ON k.id = co.school_class_id WHERE e.user_id = ? AND e.ended_at IS NOT NULL "
+                   "AND co.status <> 'Practice'", (student_id,))
+    return [r["id"] for r in rows if stage_of(r["section"], r["name"]) == stage]
 
 
 def get_course(c, ctx: Ctx, course_id: str) -> dict:
@@ -184,7 +219,14 @@ def enrol_class(c, class_id: str, student_id: str | None = None) -> None:
     if student_id:
         sql += " AND cs.student_id = ?"
         params.append(student_id)
-    c.execute(sql + " ON CONFLICT (course_id, user_id) DO NOTHING", tuple(params))
+    c.execute(sql + " ON CONFLICT (course_id, user_id) DO UPDATE SET ended_at = NULL", tuple(params))
+
+
+def leave_class_courses(c, student_id: str, keep_class_id: str | None = None) -> None:
+    """A student who left a class drops out of that class's courses (their past work stays)."""
+    c.execute("UPDATE enrollments SET ended_at = ? WHERE user_id = ? AND ended_at IS NULL AND course_id IN "
+              "(SELECT id FROM courses WHERE school_class_id IS NOT NULL AND school_class_id <> ?)",
+              (iso(), student_id, keep_class_id or ""))
 
 
 def _unique_join_code(c, code: str) -> str:
@@ -224,13 +266,14 @@ def join_course(db: Database, ctx: Ctx, join_code: str) -> dict:
             raise not_found("That course code was not recognised.")
 
         if c.one(
-            "SELECT 1 AS x FROM enrollments WHERE course_id = ? AND user_id = ?",
+            "SELECT 1 AS x FROM enrollments WHERE course_id = ? AND user_id = ? AND ended_at IS NULL",
             (course["id"], ctx.user_id),
         ):
             raise conflict("You are already in that course.")
 
         c.execute(
-            "INSERT INTO enrollments (course_id, user_id, created_at) VALUES (?, ?, ?)",
+            "INSERT INTO enrollments (course_id, user_id, created_at) VALUES (?, ?, ?) "
+            "ON CONFLICT (course_id, user_id) DO UPDATE SET ended_at = NULL",
             (course["id"], ctx.user_id, iso()),
         )
 
@@ -253,6 +296,6 @@ def enrol(db: Database, ctx: Ctx, course_id: str, student_id: str) -> None:
             raise not_found("Student not found.")
         c.execute(
             "INSERT INTO enrollments (course_id, user_id, created_at) VALUES (?, ?, ?) "
-            "ON CONFLICT (course_id, user_id) DO NOTHING",
+            "ON CONFLICT (course_id, user_id) DO UPDATE SET ended_at = NULL",
             (course_id, student_id, iso()),
         )

@@ -99,7 +99,7 @@ def bootstrap(db: Database, ctx: Ctx) -> dict:
             data["stats"] = stats.instructor_stats(c, ctx, analytics)
         # which courses each student is in (for the instructor's filters)
         rows = db.query(
-            "SELECT e.user_id, co.code FROM enrollments e JOIN courses co ON co.id = e.course_id "
+            "SELECT e.user_id, co.code FROM enrollments e JOIN courses co ON co.id = e.course_id AND e.ended_at IS NULL "
             "WHERE co.instructor_id = ? AND co.organization_id = ?", (ctx.user_id, ctx.org_id))
         enrol: dict[str, list[str]] = {}
         for r in rows:
@@ -116,7 +116,7 @@ def bootstrap(db: Database, ctx: Ctx) -> dict:
         data["analytics"] = stats.students_analytics(c, students, ctx.org_id)
         enrol: dict[str, list[str]] = {}
         for r in c.query(
-            "SELECT e.user_id, co.code FROM enrollments e JOIN courses co ON co.id = e.course_id "
+            "SELECT e.user_id, co.code FROM enrollments e JOIN courses co ON co.id = e.course_id AND e.ended_at IS NULL "
             "WHERE co.organization_id = ?", (ctx.org_id,)):
             enrol.setdefault(r["user_id"], []).append(r["code"])
         data["enrolments"] = enrol

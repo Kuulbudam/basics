@@ -10,6 +10,7 @@ from app.core.errors import bad_request, conflict, forbidden, not_found
 from app.services.auth import audit
 from app.services.notifications import notify_many
 from app.school import permissions as P
+from app.school import institution as I
 from app.school.core import check_child, current_term, org_of, text
 
 STATUSES = ("present", "absent", "late", "excused")
@@ -150,11 +151,14 @@ def score_sheet(db: Database, ctx: Ctx, class_id: str, subject: str, term_id: st
                                                       (term["id"], class_id, subject))}
         published = {r["student_id"] for r in c.query("SELECT student_id FROM report_cards WHERE term_id = ? AND status = 'published'", (term["id"],))}
         students = _students(c, class_id)
-        spaces = c.query("SELECT id, code, title FROM courses WHERE organization_id = ?"
+        # this class's courses (and any not tied to a class), with this term's published tests
+        spaces = c.query("SELECT id, code, title FROM courses WHERE organization_id = ? AND status <> 'Practice' "
+                         "AND (school_class_id = ? OR school_class_id IS NULL)"
                          + ("" if ctx.role in ("admin", "staff") else " AND instructor_id = ?") + " ORDER BY code",
-                         (ctx.org_id,) if ctx.role in ("admin", "staff") else (ctx.org_id, ctx.user_id))
+                         (ctx.org_id, class_id) if ctx.role in ("admin", "staff") else (ctx.org_id, class_id, ctx.user_id))
         for sp in spaces:
-            sp["tests"] = c.query("SELECT id, title, kind FROM tests WHERE course_id = ? AND status <> 'Draft' ORDER BY created_at", (sp["id"],))
+            sp["tests"] = c.query("SELECT id, title, kind FROM tests WHERE course_id = ? AND status <> 'Draft' "
+                                  "AND (term_id = ? OR term_id IS NULL) ORDER BY created_at", (sp["id"], term["id"]))
     return {"class": klass["name"], "subject": subject, "term_id": term["id"], "ca_max": cfg["ca_max"], "exam_max": cfg["exam_max"],
             "spaces": [sp for sp in spaces if sp["tests"]],
             "rows": [{"id": s["id"], "name": s["name"], "ca": (scores.get(s["id"]) or {}).get("ca_score"),
@@ -206,12 +210,13 @@ def fill_ca_from_tests(db: Database, ctx: Ctx, class_id: str, subject: str, cour
         space = c.one("SELECT * FROM courses WHERE id = ? AND organization_id = ?", (course_id, ctx.org_id))
         if not space or (ctx.role == "instructor" and space["instructor_id"] != ctx.user_id):
             raise not_found("That course was not found.")
-        tests = [t["id"] for t in c.query("SELECT id FROM tests WHERE course_id = ? AND status <> 'Draft'", (course_id,))
+        term = current_term(c, ctx.org_id, term_id)
+        tests = [t["id"] for t in c.query("SELECT id FROM tests WHERE course_id = ? AND status <> 'Draft' "
+                                          "AND (term_id = ? OR term_id IS NULL)", (course_id, term["id"]))
                  if not test_ids or t["id"] in set(test_ids)]
         if not tests:
-            raise bad_request("Choose at least one published test.")
+            raise bad_request(f"Choose at least one published test from this {I.word(c, ctx.org_id, 'term')}.")
         cfg = settings_of(c, ctx.org_id)
-        term = current_term(c, ctx.org_id, term_id)
         students = _students(c, class_id)
         holes = ",".join("?" * len(tests))
         best: dict[str, dict[str, float]] = {}

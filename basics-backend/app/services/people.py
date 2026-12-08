@@ -131,7 +131,7 @@ def list_people(
     require_role(ctx, "instructor")
     rows = db.query(
         "SELECT DISTINCT u.* FROM users u "
-        "JOIN enrollments e ON e.user_id = u.id "
+        "JOIN enrollments e ON e.user_id = u.id AND e.ended_at IS NULL "
         "JOIN courses c ON c.id = e.course_id "
         "WHERE u.organization_id = ? AND c.instructor_id = ? AND u.role = 'student' "
         "ORDER BY u.name LIMIT ? OFFSET ?",

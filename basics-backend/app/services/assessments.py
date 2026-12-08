@@ -152,10 +152,10 @@ def save_test(
             test_id = new_id()
             c.execute(
                 "INSERT INTO tests (id, organization_id, course_id, title, kind, status, due_at, "
-                "created_by, questions_json, settings_json, created_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "created_by, questions_json, settings_json, created_at, term_id) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (test_id, ctx.org_id, course_id, title, kind, status, due_at or None, ctx.user_id,
-                 dumps(cleaned), dumps(settings or {}), iso()),
+                 dumps(cleaned), dumps(settings or {}), iso(), current_term_id(c, ctx.org_id)),
             )
         else:
             existing = c.one(
@@ -183,7 +183,7 @@ def _notify_published(c: Conn, org_id: str, course_id: str, test_id: str, title:
     heading = f"New assignment posted: {title}"
     code = c.scalar("SELECT code FROM courses WHERE id = ?", (course_id,)) or ""
 
-    for r in c.query("SELECT user_id FROM enrollments WHERE course_id = ?", (course_id,)):
+    for r in c.query("SELECT user_id FROM enrollments WHERE course_id = ? AND ended_at IS NULL", (course_id,)):
         if not c.one("SELECT id FROM notifications WHERE user_id = ? AND kind = 'assignment' AND title = ?",
                      (r["user_id"], heading)):
             notify(c, org_id=org_id, user_id=r["user_id"], kind="assignment", title=heading,
@@ -214,6 +214,7 @@ def _serialize_test(row: dict, ctx: Ctx, submitted: int = 0, enrolled: int = 0, 
     return {
         "id": row["id"], "title": row["title"], "course_id": row["course_id"],
         "course_code": row.get("course_code", ""), "kind": row["kind"], "status": row["status"],
+        "term": f"{row['term_session']} {row['term_name']}" if row.get("term_session") else "", "current_term": bool(row.get("term_current")) or not row.get("term_id"),
         "due_at": row["due_at"], "question_count": len(questions),
         "marks": total_marks(questions), "submitted": submitted, "enrolled": enrolled,
         "questions": questions if staff else student_questions(questions),
@@ -223,7 +224,14 @@ def _serialize_test(row: dict, ctx: Ctx, submitted: int = 0, enrolled: int = 0, 
     }
 
 
-_TEST_SELECT = "SELECT t.*, c.code AS course_code FROM tests t JOIN courses c ON c.id = t.course_id "
+_TEST_SELECT = ("SELECT t.*, c.code AS course_code, tm.session AS term_session, tm.name AS term_name, tm.is_current AS term_current "
+                "FROM tests t JOIN courses c ON c.id = t.course_id LEFT JOIN terms tm ON tm.id = t.term_id ")
+
+
+def current_term_id(c: Conn, org_id: str) -> str | None:
+    """The school's current term or semester, if it runs terms (a plain course has none)."""
+    row = c.one("SELECT id FROM terms WHERE organization_id = ? AND is_current = 1", (org_id,))
+    return row["id"] if row else None
 
 
 def list_tests(db: Database, ctx: Ctx, test_id: str | None = None) -> list[dict]:
@@ -242,8 +250,9 @@ def list_tests(db: Database, ctx: Ctx, test_id: str | None = None) -> list[dict]
         else:
             rows = c.query(
                 _TEST_SELECT + "WHERE t.organization_id = ? AND c.status <> 'Practice' AND t.status IN ('Published', 'Closed') "
-                "AND t.course_id IN (SELECT course_id FROM enrollments WHERE user_id = ?)" + one
-                + " ORDER BY t.created_at DESC", [org_id, ctx.user_id, *extra])
+                "AND (t.course_id IN (SELECT course_id FROM enrollments WHERE user_id = ? AND ended_at IS NULL) "
+                "OR t.id IN (SELECT test_id FROM submissions WHERE student_id = ?))" + one
+                + " ORDER BY t.created_at DESC", [org_id, ctx.user_id, ctx.user_id, *extra])
 
         ids = [r["id"] for r in rows]
         course_ids = list({r["course_id"] for r in rows})
@@ -255,7 +264,7 @@ def list_tests(db: Database, ctx: Ctx, test_id: str | None = None) -> list[dict]
                 submitted[x["test_id"]] = x["n"]
             cmarks = ",".join("?" for _ in course_ids)
             for x in c.query(
-                    f"SELECT course_id, COUNT(*) AS n FROM enrollments WHERE course_id IN ({cmarks}) GROUP BY course_id",
+                    f"SELECT course_id, COUNT(*) AS n FROM enrollments WHERE course_id IN ({cmarks}) AND ended_at IS NULL GROUP BY course_id",
                     course_ids):
                 enrolled[x["course_id"]] = x["n"]
             if ctx.role == "student":
@@ -360,7 +369,7 @@ def submit_answers(db: Database, ctx: Ctx, test_id: str, answers: list[dict]) ->
     with db.tx() as c:
         test = c.one(
             _TEST_SELECT + "WHERE t.id = ? AND t.organization_id = ? AND t.status = 'Published' "
-            "AND t.course_id IN (SELECT course_id FROM enrollments WHERE user_id = ?)",
+            "AND t.course_id IN (SELECT course_id FROM enrollments WHERE user_id = ? AND ended_at IS NULL)",
             (test_id, org_id, ctx.user_id))
         if test is None:
             raise not_found("That assignment is not open to you.")

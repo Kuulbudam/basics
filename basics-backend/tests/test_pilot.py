@@ -207,3 +207,50 @@ def test_a_class_course_enrols_the_class_and_later_joiners():
     enrolled = {r["user_id"] for r in db.query("SELECT user_id FROM enrollments WHERE course_id = ?", (co["id"],))}
     assert enrolled == {s["ann"].user_id, s["ben"].user_id, new["id"]}
     refused(lambda: courses.save_course(db, admin, code="X", title="Y", class_id="nope"), 400)
+
+
+def test_a_new_semester_moves_students_out_and_only_counts_its_own_tests(uni):  # noqa: F811
+    from app.services import assessments as AS, courses as CO
+    db = uni["db"]
+    _register_and_approve(uni, "ann", ["csc101"])
+    _register_and_approve(uni, "ben", ["csc101"])
+    space = db.scalar("SELECT lms_course_id FROM academic_courses WHERE id = ?", (uni["csc101"]["id"],))
+    old = AS.save_test(db, uni["lecturer"], course_id=space, title="First semester quiz", kind="Test", status="Published",
+                       questions=[{"t": "Theory", "q": "Why?", "c": [["Reason", "2"]]}])
+    assert old["term"].startswith("2026/2027")
+    db.execute("INSERT INTO submissions (id, organization_id, test_id, student_id, status, score, max_score, answers_json, "
+               "submitted_at) VALUES (?, ?, ?, ?, 'Graded', 2, 2, '[]', ?)", (new_id(), uni["org"], old["id"], uni["ben"].user_id, iso()))
+    start = core.save_term(db, uni["admin"], None, {"session": "2026/2027", "name": "Second Semester", "current": True})
+    assert start["started"]
+    assert db.scalar("SELECT COUNT(*) FROM enrollments WHERE course_id = ? AND ended_at IS NULL", (space,)) == 0
+    assert not [c for c in CO.list_courses(db, uni["ann"]) if c["id"] == space]          # gone from her course list
+    assert [t["title"] for t in AS.list_tests(db, uni["ann"]) if t["course_id"] == space] == []   # nothing she didn't sit
+    assert [t["title"] for t in AS.list_tests(db, uni["ben"]) if t["course_id"] == space] == ["First semester quiz"]  # his past work
+    U.save_course(db, uni["admin"], uni["csc101"]["id"], {**uni["csc101"], "semester": "Both"})
+    _register_and_approve(uni, "ann", ["csc101"])                                         # e.g. a carryover
+    assert db.scalar("SELECT COUNT(*) FROM enrollments WHERE course_id = ? AND ended_at IS NULL", (space,)) == 1
+    sheet = U.course_sheet(db, uni["lecturer"], uni["csc101"]["id"])
+    assert sheet["space_tests"] == []                                                      # last semester's quiz doesn't count
+
+
+def test_secondary_courses_follow_the_class_and_earlier_ones_stay_readable():
+    from app.services import courses as CO
+    db = fresh()
+    s = make_school(db, "Kings College", "kc3")
+    admin, ann = s["admin"], s["ann"]
+    core.save_term(db, admin, None, {"session": "2026/2027", "name": "First term", "current": True})
+    jss1 = core.save_class(db, admin, None, {"name": "JSS 1A", "section": "Junior", "students": [ann.user_id]})
+    jss2 = core.save_class(db, admin, None, {"name": "JSS 2A", "section": "Junior"})
+    ss1 = core.save_class(db, admin, None, {"name": "SS 1A", "section": "Senior"})
+    m1 = CO.save_course(db, admin, code="MTH-1A", title="Maths 1", class_id=jss1["id"])
+    m2 = CO.save_course(db, admin, code="MTH-2A", title="Maths 2", class_id=jss2["id"])
+    m3 = CO.save_course(db, admin, code="MTH-S1", title="Maths SS1", class_id=ss1["id"])
+    mine = lambda: {c["code"]: bool(c.get("earlier")) for c in CO.list_courses(db, ann) if c["code"].startswith("MTH")}
+    assert mine() == {"MTH-1A": False}
+    core.save_student_profile(db, admin, ann.user_id, {"class_id": jss2["id"]})            # promoted within junior
+    assert mine() == {"MTH-2A": False, "MTH-1A": True}                                     # JSS 1 kept to revise
+    assert db.scalar("SELECT COUNT(*) FROM enrollments WHERE course_id = ? AND ended_at IS NULL", (m1["id"],)) == 0
+    core.save_class(db, admin, ss1["id"], {"name": "SS 1A", "section": "Senior", "students": [ann.user_id]})
+    assert mine() == {"MTH-S1": False}                                                     # a new stage: junior courses go
+    assert CO.stage_of("", "JSS 3B") == "junior" and CO.stage_of("", "SSS 2") == "senior" and CO.stage_of("", "Primary 4") == "primary"
+    assert m2 and m3
