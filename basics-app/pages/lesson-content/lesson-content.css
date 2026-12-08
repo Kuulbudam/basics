@@ -1,3 +1,10 @@
 /* lesson-content.css: styles for the lesson content page.
    Shared pieces (cards, buttons, tables, inputs) live in css/components.css;
    add rules here only for things that appear on this page alone. */
+
+/* New / edit lesson: the Basics checkbox and the two buttons on one line, same size */
+.lc-foot { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-top:16px; padding-top:16px; border-top:1px solid var(--ln); }
+.lc-gen { display:inline-flex; align-items:center; gap:8px; font-size:14px; color:var(--mu); cursor:pointer; }
+.lc-gen input { width:18px; height:18px; margin:0; accent-color:var(--crt); }
+.lc-acts { display:flex; gap:8px; margin-left:auto; }
+.lc-acts .btn { height:42px; padding:0 20px; font-size:14px; }
