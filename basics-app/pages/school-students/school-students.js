@@ -150,8 +150,8 @@ document.addEventListener('click', async e => {
         openModal(classForm(x ? (SC.classes || []).find(k => k.id === x.dataset.kopen) : null), true);
         return;
     }
-    if (t.closest('[data-tnew]') || (x = t.closest('[data-topen]'))) {
-        openModal(termForm(x ? (SC.terms || []).find(k => k.id === x.dataset.topen) : null));
+    if (t.closest('[data-termnew]') || (x = t.closest('[data-termopen]'))) {
+        openModal(termForm(x ? (SC.terms || []).find(k => k.id === x.dataset.termopen) : null));
         return;
     }
     if (x = t.closest('[data-stopen]')) {
