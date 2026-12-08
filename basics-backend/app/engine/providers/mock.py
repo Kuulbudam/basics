@@ -569,6 +569,28 @@ class MockProvider:
 
     # ---- reasoning analysis -------------------------------------------
 
+    def _task_diagnose_choices(self, p: dict) -> dict:
+        items = []
+        for it in p.get("items", []):
+            concept = it.get("hint") or " ".join(re.findall(r"[A-Za-z]+", it["question"])[:3]) or "Key idea"
+            wrong = not it.get("correct")
+            items.append({
+                "number": it["number"], "question_concept": concept,
+                "misconception": concept if wrong else None,
+                "explanation": f"Choosing \"{it['chosen']}\" suggests a mix-up about {concept}." if wrong else None,
+            })
+        return {"items": items}
+
+    def _task_mark_written(self, p: dict) -> dict:
+        answer = p.get("answer", "").lower()
+        out = []
+        for name, _marks in p.get("criteria", []):
+            words = [w for w in re.findall(r"[a-z]{4,}", name.lower())]
+            met = bool(words) and any(w in answer for w in words)
+            out.append({"criterion": name, "met": met, "evidence": None,
+                        "comment": "Shown in the answer." if met else "Not shown in the answer."})
+        return {"criteria": out, "feedback": "", "misconceptions": []}
+
     def _task_analyze_reasoning(self, p: dict) -> dict:
         question = p["question"].lower()
         attempt = p.get("student_attempt") or {}

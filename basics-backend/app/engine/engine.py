@@ -32,6 +32,8 @@ from app.engine.json_utils import extract_json
 from app.engine.providers import LLMRequest, ProviderError, get_provider
 from app.engine.schemas import (
     BasicsUnit,
+    ChoiceDiagnosis,
+    ChoiceItem,
     CriterionResult,
     GradeLLM,
     Highlight,
@@ -510,6 +512,52 @@ class BasicsEngine:
             )
 
         return analysis
+
+    def diagnose_choices(self, *, subject: str, items: list[dict]) -> dict[int, ChoiceItem]:
+        """One call for every multiple-choice question in a submission.
+
+        For each question: the concept it tests, and for a wrong choice the
+        concept the chosen option shows the student has misunderstood."""
+        if not items:
+            return {}
+        payload = {"subject": subject, "items": items}
+        wanted = {int(i["number"]): i for i in items}
+
+        def checks(result: ChoiceDiagnosis) -> list[str]:
+            problems = []
+            got = {it.number for it in result.items}
+            missing = sorted(set(wanted) - got)
+            if missing:
+                problems.append(f"Return one item for every question; missing {missing}.")
+            for it in result.items:
+                src = wanted.get(it.number)
+                if src is None:
+                    continue
+                for label, name in (("question_concept", it.question_concept), ("misconception", it.misconception)):
+                    if name and len(name.split()) > MAX_NAME_WORDS + 3:
+                        problems.append(f"Question {it.number}: {label} must be a short concept name, not a sentence.")
+                if not src["correct"] and not (it.misconception or "").strip():
+                    problems.append(f"Question {it.number} was answered wrongly: name the misconception.")
+            return problems
+
+        result, _warnings = self._call(
+            "diagnose_choices", ChoiceDiagnosis, P.choice_prompt(payload), payload, checks,
+        )
+        return {it.number: it for it in result.items if it.number in wanted}
+
+    def mark_written(self, *, subject: str, question: str, criteria: list, answer: str) -> list[CriterionResult]:
+        """Suggest marks for a written answer: one result per marking-guide point."""
+        payload = {"subject": subject, "question": question, "criteria": criteria, "answer": answer[:8000]}
+
+        def checks(graded: GradeLLM) -> list[str]:
+            if len(graded.criteria) != len(criteria):
+                return [f"Return exactly {len(criteria)} criteria results, one per guide point, in order."]
+            return []
+
+        graded, warnings = self._call("mark_written", GradeLLM, P.mark_prompt(payload), payload, checks)
+        if warnings:
+            raise EngineError("; ".join(warnings), kind="invalid")
+        return graded.criteria
 
     # ------------------------------------------------------------------
     # Units: the four stages for one concept

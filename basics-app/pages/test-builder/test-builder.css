@@ -40,9 +40,16 @@
 /* marking criteria */
 .tb-crit { display:grid; gap:8px; }
 .tb-c { display:flex; align-items:center; gap:8px; }
-.tb-c > input { flex:1; min-width:0; height:42px; }
+.tb-c > input { flex:1; min-width:0; height:44px; box-sizing:border-box; padding:0 12px; font:inherit; font-size:14px; }
 .tb-cm { display:inline-flex; align-items:center; gap:6px; flex:none; }
-.tb-cm input { width:70px; height:42px; text-align:center; }
+.tb-cm input { width:64px; height:44px; box-sizing:border-box; padding:0 6px; font:inherit; font-size:14px; font-weight:600; text-align:center; }
+.tb input[type=number] { -moz-appearance:textfield; appearance:textfield; }
+.tb input[type=number]::-webkit-outer-spin-button,
+.tb input[type=number]::-webkit-inner-spin-button { -webkit-appearance:none; margin:0; }
+.tb-mrow { display:grid; grid-template-columns:120px minmax(0, 1fr); gap:14px; align-items:end; }
+.tb-mrow .tb-hint { padding-bottom:6px; }
+.tb-mrow .fl { margin:0; }
+.tb-mrow .fl > input { width:100%; box-sizing:border-box; height:44px; text-align:center; font-weight:600; }
 .tb-foot { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
 .tb-sw { display:flex; align-items:center; gap:10px; font-size:14px; cursor:pointer; padding:10px 0; border-top:1px solid var(--ln); }
 .tb-sw input { width:18px; height:18px; margin:0; accent-color:var(--crt); flex:none; }
@@ -61,6 +68,7 @@
 @media (max-width:700px) {
   .tb-3 { grid-template-columns:1fr; }
   .tb-row { grid-template-columns:1fr 100px; }
+  .tb-mrow { grid-template-columns:1fr; }
 }
 
 /* assignments list: empty state */

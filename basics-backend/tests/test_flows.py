@@ -213,6 +213,7 @@ def test_a_multiple_choice_quiz_is_graded_instantly_and_builds_a_basics():
     assert done["status"] == "Graded" and done["score"] == 0 and done["score_label"] == "0/1"
     q = done["diagnosis"]["questions"][0]
     assert q["correct"] is False and q["chosen"] == "Heart" and q["right"] == "Brain"
+    assert q["failures"][0]["name"] == "Cranium" and "Heart" in q["failures"][0]["reason"]   # diagnosed, not "question 1"
 
     flow = [f for f in basics.list_flows(db, w["ann"]) if f["kind"] == "test"][0]
     assert flow["title"] == "Skull quiz" and flow["concepts"][0]["name"] == "Cranium"
@@ -242,6 +243,8 @@ def test_typed_written_answers_are_diagnosed_step_by_step():
     assert q1["correct"] is False and q1["first_invalid_step"] == 1
     assert q1["failures"][0]["name"] == "Velocity" and q1["steps"][0]["valid"] is False
     assert got["diagnosis"]["questions"][1]["correct"] is True
+    assert all(isinstance(q.get("marks"), list) for q in got["diagnosis"]["questions"])   # suggested marks per guide point
+    assert "suggested_marks" in got["diagnosis"]
 
     flow = [f for f in basics.list_flows(db, w["ann"]) if f["kind"] == "test"][0]
     assert flow["concepts"][0]["role"] == "component" and len(flow["exploded"]) >= 1
@@ -488,3 +491,19 @@ def test_a_lesson_is_ready_after_the_first_concepts_and_the_rest_follow():
         notes.PREBUILD = real_prebuild
         notes.get_engine().build_unit = real_build
         jobs.set_inline(True)
+
+
+def test_a_wrong_option_is_diagnosed_without_a_teacher_concept():
+    db = fresh()
+    w = make_school(db, "Alpha School", "alpha")
+    quiz = assessments.save_test(
+        db, w["teacher"], course_id=w["course"]["id"], title="Units quiz", kind="Quiz", status="Published",
+        questions=[{"t": "Multiple choice", "q": "Which unit measures force?", "options": ["Joule", "Newton"], "answer": 1}])
+    sub = assessments.submit_answers(db, w["ann"], quiz["id"], [{"q": 0, "choice": 0}])
+    q = assessments.get_submission(db, w["ann"], sub["id"])["diagnosis"]["questions"][0]
+    assert q["failures"] and "question 1" not in q["failures"][0]["name"].lower()
+
+
+def test_a_blank_criterion_name_with_marks_becomes_a_whole_answer_point():
+    qs = assessments.clean_questions([{"t": "Theory", "q": "Explain inertia.", "c": [["", "4"]]}])
+    assert qs[0]["c"] == [["Correct, complete answer", "4"]]
