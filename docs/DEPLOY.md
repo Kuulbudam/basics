@@ -182,4 +182,11 @@ instructions Claude gave in chat, or in short:
    set to `university` for a university; leave it out for a secondary school), then save. On restart the
    school is created and the admin is emailed a link to set their password. (Missed
    it? Use "Forgot your password?" on the sign-in screen.)
+   To start again from nothing (every account, school and file erased), set
+   `BASICS_RESET_ALL_DATA` to any new word, such as `wipe-2026-12-08`, and save. The data is
+   erased once on the next start, then the first school above is created again. The same
+   word never erases twice, so it is safe to leave it set; change it only to wipe again.
+   Paystack: set `BASICS_PAYSTACK_SECRET_KEY` (an `sk_test_…` key while testing) and add
+   `https://<your-service>.onrender.com/api/school/paystack/webhook` as the webhook URL in
+   Paystack's settings. Students and parents can then pay fees in the app.
 5. uptimerobot.com: monitor `https://<your-service>.onrender.com/health` every 5 minutes.

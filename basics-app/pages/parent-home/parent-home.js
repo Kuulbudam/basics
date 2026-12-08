@@ -60,12 +60,13 @@ pages.pres = () => {
 // Returning from Paystack: ?paid=<reference> confirms the payment.
 async function checkReturnedPayment() {
     const ref = new URLSearchParams(location.search).get('paid');
-    if (!ref || !ME || ME.role !== 'parent') return;
+    if (!ref || !ME || !['parent', 'student'].includes(ME.role)) return;
     history.replaceState(null, '', location.pathname);
     const p = await attempt(() => api.get('/api/school/pay/verify/' + encodeURIComponent(ref)));
     if (p) toast(p.status === 'success' ? `Payment received. Receipt ${p.receipt_no}.` : p.status === 'pending' ? 'Your payment is still being confirmed. Check back in a few minutes.' : 'The payment did not go through.');
-    drop('parent');
-    redrawSchool(currentPage);
+    drop('parent', 'myfees');
+    if (ME.role === 'student' && currentPage !== 'myfees') showPage('myfees');
+    else redrawSchool(currentPage);
 }
 
 document.addEventListener('click', async e => {

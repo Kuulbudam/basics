@@ -24,7 +24,9 @@ function registrationHtml(d, staff) {
         d.offered.filter(c => c.kind !== 'Elective').forEach(c => chosen.add(c.id));
         d.carryovers.forEach(c => chosen.add(c.id));
     }
-    const locked = id => !staff && regs.some(r => r.course_id === id && r.status === 'approved');
+    const carry = new Set(d.carryovers.map(c => c.id));
+    d.carryovers.forEach(c => chosen.add(c.id));
+    const locked = id => !staff && (carry.has(id) || regs.some(r => r.course_id === id && r.status === 'approved'));
     const statusOf = id => (d.registered.find(r => r.course_id === id) || {}).status;
     const row = (c, carry) => `<label class='ureg-c'><input type='checkbox' name='c-${c.id}' data-units='${c.units}' ${chosen.has(c.id) ? 'checked' : ''} ${locked(c.id) || (!d.open && !staff) ? 'disabled' : ''}><span class='ureg-code'>${E(c.code)}</span><span class='ureg-t'>${E(c.title)}${carry ? ' ' + pill('Carryover', 'bad') : c.kind !== 'Core' ? ` <span class='sub'>${E(c.kind)}</span>` : ''}</span><span class='ureg-u'>${c.units} u</span>${statusOf(c.id) ? pill(statusOf(c.id) === 'approved' ? 'Approved' : statusOf(c.id) === 'pending' ? 'Waiting' : 'Returned') : '<span></span>'}</label>`;
     const units = [...chosen].reduce((n, id) => n + (([...d.offered, ...d.carryovers, ...d.others].find(c => c.id === id) || {}).units || 0), 0);
@@ -35,8 +37,8 @@ function registrationHtml(d, staff) {
     return `${staff ? `<h2>${E(d.student.name)}</h2><p class='sub'>${E(d.term.label)} · ${E(d.student.matric || '')} · ${E(d.student.department)} ${E(d.student.level)}${d.student.level ? 'L' : ''}</p>` : banner}
 ${!d.open && !staff ? `<div class='card ureg-bad'><b>Registration is closed</b><span class='sub'>Ask your level adviser if you need to change your courses.</span></div>` : ''}
 <form class='sform ureg' data-uregsave='${staff ? d.student.id : ''}' data-max='${d.max_units}' data-min='${d.min_units}'>
-<div class='ureg-meter card'><div class='row' style='justify-content:space-between'><b><span data-uregunits>${units}</span> of ${d.max_units} units</b><span class='sub'>Minimum ${d.min_units}</span></div><div class='ureg-bar'><i data-uregbar style='width:${Math.min(100, pct(units, d.max_units))}%'></i></div></div>
-${d.carryovers.length ? `<h3 class='sfh'>Carryovers</h3><p class='sub'>Courses you have not passed yet that run this semester. Register them first.</p><div class='ureg-l'>${d.carryovers.map(c => row(c, true)).join('')}</div>` : ''}
+<div class='ureg-meter card'><div class='row' style='justify-content:space-between'><b><span data-uregunits>${units}</span> of ${d.max_units} units</b><span class='sub'>Minimum ${d.min_units}</span></div>${!staff && d.carryovers.length ? `<p class='sub ureg-rule'>If your carryovers take you over ${d.max_units} units, your registration goes to your HoD. Meet them to agree which courses to drop.</p>` : ''}<div class='ureg-bar'><i data-uregbar style='width:${Math.min(100, pct(units, d.max_units))}%'></i></div></div>
+${d.carryovers.length ? `<h3 class='sfh'>Carryovers</h3><p class='sub'>${staff ? 'Courses this student has not passed yet that run this semester. They come first.' : 'Courses you have not passed yet that run this semester. They are registered for you first and can’t be dropped here.'}</p><div class='ureg-l'>${d.carryovers.map(c => row(c, true)).join('')}</div>` : ''}
 <h3 class='sfh'>${d.student.level ? E(d.student.level) + ' level' : 'Your level'} · ${E(d.term.semester)} semester</h3>
 <div class='ureg-l'>${d.offered.map(c => row(c)).join('') || empty('No courses are listed for your department and level this semester yet.')}</div>
 <details class='ureg-more'${d.others.some(c => chosen.has(c.id)) ? ' open' : ''}><summary>Electives and courses from other departments</summary><input class='ssearch' type='search' placeholder='Search by code or title' data-uregq aria-label='Search courses' style='margin:10px 0'><div class='ureg-l'>${d.others.map(c => row(c)).join('') || empty('No other courses this semester.')}</div></details>
@@ -59,7 +61,8 @@ function academicsHtml(d, self) {
 <div class='card kpi'><div class='sub'>Class of degree so far</div><div class='big ukpi-s'>${E(d.degree_class || '—')}</div><div class='sub'>${plural(d.units_passed, 'unit')} passed</div></div>
 <div class='card kpi'><div class='sub'>Standing</div><div class='big ukpi-s'>${E(d.standing || '—')}</div><div class='sub'>${plural(d.carryovers.length, 'carryover')}</div></div></div>
 ${d.carryovers.length ? `<div class='card ureg-bad'><b>Carryovers</b><span class='sub'>${d.carryovers.map(c => `${E(c.code)} (${c.units} u)`).join(' · ')}. ${self ? 'Register them when they next run.' : ''}</span></div>` : ''}
-${d.attendance && d.attendance.length ? `<div class='card'><b>Lecture attendance this semester</b><p class='sub' style='margin:2px 0 8px'>Below ${d.min_attendance}% you may not be allowed to sit the exam.</p>${d.attendance.map(a => `<div class='sline'><span>${E(a.code)} <span class='sub'>${E(a.title)}</span></span>${a.rate == null ? `<span class='sub'>Not marked yet</span>` : pill(a.rate + '%', a.rate < d.min_attendance ? 'bad' : a.rate < 85 ? 'wait' : 'ok')}</div>`).join('')}</div>` : ''}
+${d.attendance && d.attendance.length ? `<div class='card stable'><b>${self ? 'Your' : 'Their'} courses this semester</b><p class='sub' style='margin:2px 0 8px'>Attendance is marked by each lecturer. Below ${d.min_attendance}% ${self ? 'you' : 'a student'} may not be allowed to sit the exam. Test average is from marked tests and assignments so far.</p>
+<table class='tb ucur'><thead><tr><th>Course</th><th class='nr'>Units</th><th>Attendance</th><th>Test average</th>${self ? '<th></th>' : ''}</tr></thead><tbody>${d.attendance.map(a => `<tr><td><b>${E(a.code)}</b> <span class='sub'>${E(a.title)}</span></td><td class='nr'>${a.units ?? ''}</td><td>${a.rate == null ? `<span class='sub'>Not marked yet</span>` : pill(a.rate + '%', a.rate < d.min_attendance ? 'bad' : a.rate < 85 ? 'wait' : 'ok') + (a.present != null && a.held ? ` <span class='sub'>${a.present} of ${a.held}</span>` : '')}</td><td>${a.test_average == null ? `<span class='sub'>${a.tests ? 'Not marked yet' : 'No tests yet'}</span>` : `<b>${a.test_average}%</b> <span class='sub'>${plural(a.tests, 'test')}</span>`}</td>${self ? `<td class='ar'>${a.space_id ? `<button class='btn sm' data-ucspace='${a.space_id}'>Open course</button>` : ''}</td>` : ''}</tr>`).join('')}</tbody></table></div>` : ''}
 ${d.terms.length ? d.terms.slice().reverse().map(t => termTable(t)).join('') : `<div class='card'>${empty('No results have been released yet. Results appear here once Senate approves them.')}</div>`}
 ${d.terms.length ? `<div class='sform-foot noprint'><button class='btn' data-utrans='${d.student.id}'>Statement of result</button></div>` : ''}`;
 }
@@ -95,7 +98,7 @@ function uregUnits(form) {
     bar.style.width = Math.min(100, pct(n, max)) + '%';
     bar.classList.toggle('over', n > max);
     const warn = form.querySelector('[data-uregwarn]');
-    if (warn) warn.textContent = n > max ? `${n - max} units over the limit` : n && n < min ? `${min - n} units under the usual minimum` : '';
+    if (warn) warn.textContent = n > max ? `${n - max} units over the limit. ${form.dataset.uregsave ? 'Only an HoD can approve this.' : 'Your HoD must approve this; you may be asked to drop a course.'}` : n && n < min ? `${min - n} units under the usual minimum` : '';
 }
 
 document.addEventListener('change', e => {
@@ -125,4 +128,11 @@ document.addEventListener('submit', async e => {
 document.addEventListener('click', e => {
     const x = e.target.closest('[data-utrans]');
     if (x) openTranscript(x.dataset.utrans, false);
+    const sp = e.target.closest('[data-ucspace]');
+    if (sp) {
+        // Open the course's teaching space on the Courses page (lessons, tests, assignments).
+        const i = (typeof COURSES !== 'undefined' ? COURSES : []).findIndex(c => c[5] === sp.dataset.ucspace);
+        if (i >= 0) openCourseRow = i;
+        showPage('courses');
+    }
 });

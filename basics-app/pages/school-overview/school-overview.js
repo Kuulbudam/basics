@@ -13,13 +13,14 @@ pages.sdash = () => {
     const f = d.fees, att = d.attendance_today, brief = SC.briefing;
     const uni = d.institution === 'university';
     const kpis = [
-        ['Students', d.counts.students, uni ? plural(d.counts.departments || 0, 'department') : `${d.counts.classes} classes`],
-        ['Staff', d.counts.staff, uni ? plural(d.counts.courses || 0, 'course') + ' in the catalogue' : `${d.counts.parents} parent accounts`],
+        ['Students', d.counts.students, uni ? plural(d.counts.departments || 0, 'department') : plural(d.counts.classes, W('class'), W('class') + 'es')],
+        ['Staff', d.counts.staff, uni ? plural(d.counts.courses || 0, 'course') + ' in the catalogue' : plural(d.counts.parents, 'parent account')],
         uni ? (d.results ? ['Registered', d.results.registered, 'students with approved courses'] : null)
             : att.marked ? ['Present today', att.rate + '%', `${att.absent} absent`] : ['Present today', '—', 'No registers marked yet'],
         f ? ['Fees collected', moneyShort(f.collected), `${pct(f.collected, f.expected)}% of ${moneyShort(f.expected)}`] : null,
     ].filter(Boolean);
     return pageHeader(title, `${SCHOOL ? E(SCHOOL.name) + ' · ' : ''}${d.term ? E(d.term) : `No ${W('term')} set up yet`}`) +
+        (!d.term ? `<div class='card sov-start'><div><b>No ${W('term')} is running yet</b><p class='sub'>${uni ? 'Students can’t register courses, and fees, attendance and results have nowhere to go, until the current semester is started.' : 'Fees, attendance and results have nowhere to go until the current term is started.'}${ME.role === 'admin' ? '' : ' Ask an administrator to start it.'}</p></div>${ME.role === 'admin' ? `<button class='btn p' data-v='sset'>Start the ${W('term')}</button>` : ''}</div>` : '') +
         `<div class='kpis'>${kpis.map(k => `<div class='card kpi'><div class='sub'>${k[0]}</div><div class='big'>${k[1]}</div><div class='sub'>${k[2]}</div></div>`).join('')}</div>
 <div class='sov'><div class='stack'>
 ${can('reports') ? `<div class='card sbrief'><div class='row' style='justify-content:space-between'><b>Weekly briefing</b>${brief && brief.ai ? pill('Written by AI from your figures', 'n') : ''}</div>${brief ? `<p class='sbrief-t'>${E(brief.text)}</p>` : `<p class='sub'>A short summary of fees, attendance, results and what needs a decision.</p>`}<button class='btn${brief ? '' : ' p'}' data-brief>${brief ? 'Write it again' : 'Write this week’s briefing'}</button></div>` : ''}

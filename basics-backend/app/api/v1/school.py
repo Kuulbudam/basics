@@ -11,7 +11,7 @@ from app.core import ratelimit
 from app.core.context import Ctx
 from app.core.db import get_db
 from app.core.deps import require_user
-from app.school import academics, core, institution, money, overview, parents, records, university
+from app.school import academics, core, institution, money, overview, parents, questionbank, records, university
 
 router = APIRouter(prefix="/school", tags=["School administration"])
 J = Body(default_factory=dict)
@@ -90,6 +90,31 @@ def audit_log(q: str = "", ctx: Ctx = Depends(require_user)):
 @router.get("/students")
 def list_students(ctx: Ctx = Depends(require_user)):
     return core.list_students(get_db(), ctx)
+
+
+@router.post("/students")
+def create_student(body: dict = J, ctx: Ctx = Depends(require_user)):
+    return core.create_student(get_db(), ctx, body)
+
+
+@router.post("/students/import")
+def import_students(body: dict = J, ctx: Ctx = Depends(require_user)):
+    import csv
+    import io
+
+    from app.core.errors import bad_request
+
+    reader = csv.DictReader(io.StringIO(str(body.get("csv") or "")[:2_000_000]))
+    headers = {(h or "").strip().lower() for h in (reader.fieldnames or [])}
+    if not {"name", "email"} <= headers:
+        raise bad_request("The first row must name the columns: name, email, then department and level (or class).")
+    rows = [{(k or "").strip().lower(): (v or "").strip() for k, v in r.items()} for r in reader]
+    return core.import_school_students(get_db(), ctx, rows)
+
+
+@router.post("/accounts/{user_id}/status")
+def account_status(user_id: str, body: dict = J, ctx: Ctx = Depends(require_user)):
+    return core.set_account_status(get_db(), ctx, user_id, str(body.get("status") or ""))
 
 
 @router.put("/students/{student_id}/profile")
@@ -249,6 +274,11 @@ def match(body: dict = J, ctx: Ctx = Depends(require_user)):
     return money.match_transfers(get_db(), ctx, body.get("statement", ""))
 
 
+@router.get("/my-fees")
+def my_fees(ctx: Ctx = Depends(require_user)):
+    return money.my_fees(get_db(), ctx)
+
+
 @router.post("/pay/start")
 def pay_start(body: dict = J, ctx: Ctx = Depends(require_user)):
     db = get_db()
@@ -343,6 +373,12 @@ def score_sheet(class_id: str, subject: str, term_id: str | None = None, ctx: Ct
 @router.post("/results/{class_id}/sheet")
 def save_scores(class_id: str, body: dict = J, ctx: Ctx = Depends(require_user)):
     return academics.save_scores(get_db(), ctx, class_id, body.get("subject", ""), body.get("rows") or [], body.get("term_id"))
+
+
+@router.post("/results/{class_id}/ca-from-tests")
+def secondary_ca_from_tests(class_id: str, body: dict = J, ctx: Ctx = Depends(require_user)):
+    return academics.fill_ca_from_tests(get_db(), ctx, class_id, body.get("subject", ""), body.get("course_id", ""),
+                                        body.get("test_ids") or [], body.get("term_id"))
 
 
 @router.get("/results/{class_id}/broadsheet")
@@ -517,6 +553,11 @@ def save_course_scores(course_id: str, body: dict = J, ctx: Ctx = Depends(requir
     return university.save_course_scores(get_db(), ctx, course_id, body.get("rows") or [], body.get("term_id"))
 
 
+@router.post("/uni/courses/{course_id}/ca-from-tests")
+def ca_from_tests(course_id: str, body: dict = J, ctx: Ctx = Depends(require_user)):
+    return university.fill_ca_from_tests(get_db(), ctx, course_id, body.get("test_ids") or [], body.get("term_id"))
+
+
 @router.post("/uni/results/{course_id}/{action}")
 def act_on_sheet(course_id: str, action: str, body: dict = J, ctx: Ctx = Depends(require_user)):
     return university.act_on_sheet(get_db(), ctx, course_id, action, body.get("note", ""), body.get("term_id"))
@@ -550,3 +591,52 @@ def lecture_register(course_id: str, day: str, ctx: Ctx = Depends(require_user))
 @router.post("/uni/lectures/{course_id}/{day}")
 def save_lecture_register(course_id: str, day: str, body: dict = J, ctx: Ctx = Depends(require_user)):
     return university.save_course_register(get_db(), ctx, course_id, day, body.get("marks") or {})
+
+
+# ---------------------------------------------------------------- question bank and exam prep
+@router.get("/bank")
+def bank_list(request: Request, ctx: Ctx = Depends(require_user)):
+    return questionbank.list_questions(get_db(), ctx, dict(request.query_params))
+
+
+@router.post("/bank")
+def bank_add(body: dict = J, ctx: Ctx = Depends(require_user)):
+    return questionbank.save_question(get_db(), ctx, None, body)
+
+
+@router.put("/bank/{question_id}")
+def bank_edit(question_id: str, body: dict = J, ctx: Ctx = Depends(require_user)):
+    return questionbank.save_question(get_db(), ctx, question_id, body)
+
+
+@router.delete("/bank/{question_id}")
+def bank_delete(question_id: str, ctx: Ctx = Depends(require_user)):
+    questionbank.delete_question(get_db(), ctx, question_id)
+    return {"ok": True}
+
+
+@router.post("/bank/import")
+def bank_import(body: dict = J, ctx: Ctx = Depends(require_user)):
+    return questionbank.import_csv(get_db(), ctx, body.get("csv", ""), body.get("defaults") or {})
+
+
+@router.get("/practice")
+def practice_list(ctx: Ctx = Depends(require_user)):
+    return questionbank.my_practice(get_db(), ctx)
+
+
+@router.post("/practice")
+def practice_start(body: dict = J, ctx: Ctx = Depends(require_user)):
+    db = get_db()
+    ratelimit.hit(db, f"practice:{ctx.user_id}", 60, 3600, "You have started a lot of practice this hour. Take a short break.")
+    return questionbank.start_practice(db, ctx, body)
+
+
+@router.get("/practice/{attempt_id}")
+def practice_get(attempt_id: str, ctx: Ctx = Depends(require_user)):
+    return questionbank.get_practice(get_db(), ctx, attempt_id)
+
+
+@router.post("/practice/{attempt_id}/submit")
+def practice_submit(attempt_id: str, body: dict = J, ctx: Ctx = Depends(require_user)):
+    return questionbank.submit_practice(get_db(), ctx, attempt_id, body.get("answers") or {})

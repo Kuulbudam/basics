@@ -119,7 +119,7 @@ def wipe(db: Database) -> None:
     """Empty every table, children before parents, so foreign keys never complain."""
     with db.tx() as c:
         for table in reversed(_tables_in_creation_order()):
-            if table != "schema_migrations":
+            if table not in ("schema_migrations", "app_meta"):
                 c.execute(f"DELETE FROM {table}")
 
 

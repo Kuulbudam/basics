@@ -76,3 +76,4 @@
   .ureg-c .ureg-t { grid-column:2 / -1; }
   .ureg-c > .sp, .ureg-c > span:last-child { grid-column:2 / -1; }
 }
+.ureg-rule { margin:8px 0 0; }

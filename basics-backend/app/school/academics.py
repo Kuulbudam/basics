@@ -16,6 +16,12 @@ STATUSES = ("present", "absent", "late", "excused")
 GRADE_WORDS = {"A": "Excellent", "B": "Very good", "C": "Good", "D": "Fair", "E": "Pass", "F": "Fail"}
 
 
+def ordinal(n: int) -> str:
+    """1 -> 1st, 2 -> 2nd, 11 -> 11th, 23 -> 23rd."""
+    suffix = "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+    return f"{n}{suffix}"
+
+
 def settings_of(c: Conn, org_id: str) -> dict:
     from app.school.institution import config
     return config(c, org_id)
@@ -144,7 +150,13 @@ def score_sheet(db: Database, ctx: Ctx, class_id: str, subject: str, term_id: st
                                                       (term["id"], class_id, subject))}
         published = {r["student_id"] for r in c.query("SELECT student_id FROM report_cards WHERE term_id = ? AND status = 'published'", (term["id"],))}
         students = _students(c, class_id)
+        spaces = c.query("SELECT id, code, title FROM courses WHERE organization_id = ?"
+                         + ("" if ctx.role in ("admin", "staff") else " AND instructor_id = ?") + " ORDER BY code",
+                         (ctx.org_id,) if ctx.role in ("admin", "staff") else (ctx.org_id, ctx.user_id))
+        for sp in spaces:
+            sp["tests"] = c.query("SELECT id, title, kind FROM tests WHERE course_id = ? AND status <> 'Draft' ORDER BY created_at", (sp["id"],))
     return {"class": klass["name"], "subject": subject, "term_id": term["id"], "ca_max": cfg["ca_max"], "exam_max": cfg["exam_max"],
+            "spaces": [sp for sp in spaces if sp["tests"]],
             "rows": [{"id": s["id"], "name": s["name"], "ca": (scores.get(s["id"]) or {}).get("ca_score"),
                       "exam": (scores.get(s["id"]) or {}).get("exam_score"), "total": (scores.get(s["id"]) or {}).get("total"),
                       "grade": (scores.get(s["id"]) or {}).get("grade", ""), "locked": s["id"] in published} for s in students]}
@@ -185,6 +197,34 @@ def save_scores(db: Database, ctx: Ctx, class_id: str, subject: str, rows: list[
     return score_sheet(db, ctx, class_id, subject, term_id)
 
 
+def fill_ca_from_tests(db: Database, ctx: Ctx, class_id: str, subject: str, course_id: str, test_ids: list,
+                       term_id: str | None = None) -> dict:
+    """CA for a subject from the class's marks on tests in one of the teacher's courses, scaled to
+    the CA maximum. A missing or unmarked test counts as 0. Exam scores are kept."""
+    with db.reader() as c:
+        P.check_class(c, ctx, "results", class_id, P.EDIT)
+        space = c.one("SELECT * FROM courses WHERE id = ? AND organization_id = ?", (course_id, ctx.org_id))
+        if not space or (ctx.role == "instructor" and space["instructor_id"] != ctx.user_id):
+            raise not_found("That course was not found.")
+        tests = [t["id"] for t in c.query("SELECT id FROM tests WHERE course_id = ? AND status <> 'Draft'", (course_id,))
+                 if not test_ids or t["id"] in set(test_ids)]
+        if not tests:
+            raise bad_request("Choose at least one published test.")
+        cfg = settings_of(c, ctx.org_id)
+        term = current_term(c, ctx.org_id, term_id)
+        students = _students(c, class_id)
+        holes = ",".join("?" * len(tests))
+        best: dict[str, dict[str, float]] = {}
+        for r in c.query(f"SELECT test_id, student_id, MAX(score * 1.0 / max_score) AS pct FROM submissions WHERE test_id IN ({holes}) "
+                         f"AND status = 'Graded' AND score IS NOT NULL AND max_score > 0 GROUP BY test_id, student_id", tuple(tests)):
+            best.setdefault(r["student_id"], {})[r["test_id"]] = max(0.0, min(1.0, float(r["pct"])))
+        existing = {r["student_id"]: r for r in c.query("SELECT * FROM results WHERE term_id = ? AND class_id = ? AND subject = ?",
+                                                        (term["id"], class_id, text(subject, 60)))}
+    rows = [{"id": s["id"], "exam": (existing.get(s["id"]) or {}).get("exam_score"),
+             "ca": round(sum(best.get(s["id"], {}).get(t, 0.0) for t in tests) / len(tests) * cfg["ca_max"], 1)} for s in students]
+    return save_scores(db, ctx, class_id, subject, rows, term_id)
+
+
 def _score(value, maximum: float, label: str) -> float | None:
     if value in (None, ""):
         return None
@@ -195,6 +235,15 @@ def _score(value, maximum: float, label: str) -> float | None:
     if v < 0 or v > maximum:
         raise bad_request(f"{label} scores must be between 0 and {maximum:g}.")
     return round(v, 1)
+
+
+def class_ranking(c: Conn, term_id: str, class_id: str) -> dict[str, tuple[int, float, int]]:
+    """student_id -> (position, total score across subjects, class size). Equal totals share a place."""
+    members = [r["student_id"] for r in c.query("SELECT student_id FROM class_students WHERE class_id = ?", (class_id,))]
+    sums = {r["student_id"]: round(r["t"] or 0, 1) for r in c.query(
+        "SELECT student_id, SUM(total) AS t FROM results WHERE term_id = ? AND class_id = ? AND total IS NOT NULL GROUP BY student_id",
+        (term_id, class_id))}
+    return {sid: (1 + sum(1 for v in sums.values() if v > t), t, len(members)) for sid, t in sums.items()}
 
 
 def broadsheet(db: Database, ctx: Ctx, class_id: str, term_id: str | None = None) -> dict:
@@ -218,9 +267,11 @@ def broadsheet(db: Database, ctx: Ctx, class_id: str, term_id: str | None = None
                      "total": round(sum(totals), 1), "average": round(sum(totals) / len(totals), 1) if totals else None,
                      "missing": [sub for sub in subjects if (s["id"], sub) not in by],
                      "card": (cards.get(s["id"]) or {}).get("status", "none")})
-    ranked = sorted([r for r in rows if r["average"] is not None], key=lambda r: -r["average"])
-    for r in ranked:   # equal averages share a position
-        r["position"] = 1 + sum(1 for x in ranked if x["average"] > r["average"])
+    ranked = sorted([r for r in rows if r["average"] is not None], key=lambda r: -r["total"])
+    for r in ranked:   # by total score across all subjects; equal totals share a position
+        r["position"] = 1 + sum(1 for x in ranked if x["total"] > r["total"])
+        r["position_label"] = ordinal(r["position"])
+        r["out_of"] = len(students)
     checks = []
     for r in rows:
         if r["missing"]:
@@ -230,7 +281,8 @@ def broadsheet(db: Database, ctx: Ctx, class_id: str, term_id: str | None = None
         if vals and len(set(vals)) == 1 and len(vals) > 3:
             checks.append(f"Every student has the same {sub} score ({vals[0]:g}); check it was entered correctly.")
     return {"class": klass["name"], "term_id": term["id"], "term": f"{term['session']} {term['name']}", "subjects": subjects,
-            "rows": rows, "show_positions": cfg["positions"], "checks": checks,
+            "rows": sorted(rows, key=lambda r: r.get("position") or 10**6), "show_positions": cfg["positions"], "checks": checks,
+            "class_size": len(students),
             "class_average": round(sum(r["average"] for r in ranked) / len(ranked), 1) if ranked else None}
 
 
@@ -259,18 +311,20 @@ def report_card(db: Database, ctx: Ctx, student_id: str, term_id: str | None = N
         since = term["starts_on"] or None
         att = attendance_rate(c, student_id, since)
         cfg = settings_of(c, ctx.org_id)
-    position = None
+    position = out_of = grand = None
     if klass and cfg["positions"]:
-        sheet = broadsheet(db, ctx, klass["id"], term["id"]) if ctx.role not in ("parent", "student") else None
-        if sheet:
-            position = next((r.get("position") for r in sheet["rows"] if r["id"] == student_id), None)
+        with db.reader() as c:
+            rank = class_ranking(c, term["id"], klass["id"]).get(student_id)
+        if rank:
+            position, grand, out_of = rank
     totals = [r["total"] for r in rows if r["total"] is not None]
     return {"student_id": student_id, "student": student["name"], "matric": student["matric"] or "", "school": student["school"],
             "class_name": (klass or {}).get("name", ""), "term_id": term["id"], "term": f"{term['session']} {term['name']}",
             "subjects": [{"subject": r["subject"], "ca": r["ca_score"], "exam": r["exam_score"], "total": r["total"],
                           "grade": r["grade"], "remark": GRADE_WORDS.get(r["grade"], "")} for r in rows],
             "average": round(sum(totals) / len(totals), 1) if totals else None, "position": position,
-            "attendance": att, "teacher_comment": (card or {}).get("teacher_comment", ""),
+            "position_label": ordinal(position) if position else "", "out_of": out_of,
+            "total": grand if grand is not None else round(sum(totals), 1), "attendance": att, "teacher_comment": (card or {}).get("teacher_comment", ""),
             "principal_comment": (card or {}).get("principal_comment", ""), "status": (card or {}).get("status", "draft")}
 
 

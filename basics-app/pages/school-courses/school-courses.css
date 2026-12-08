@@ -54,3 +54,4 @@ tr.uclick:hover td, tr.uclick:focus-visible td { background:var(--s2); }
   cursor:pointer;
   width:100%;
 }
+.ucat td { vertical-align:middle; }

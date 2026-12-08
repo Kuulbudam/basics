@@ -25,12 +25,20 @@ const scheduleCard = () => `<div class='card'><div class='row' style='justify-co
 
 const level = p => p >= 80 ? 'Excellent' : p >= 50 ? 'In progress' : p > 0 ? 'Getting started' : 'Not started';
 
+// University students: each registered course's attendance and test average this semester.
+const semesterCard = () => {
+    const d = load('umine', '/api/school/uni/me', 'dash');
+    if (!d || d.error || !d.attendance || !d.attendance.length) return '';
+    return `<div class='card'><div class='row' style='justify-content:space-between'><b>This semester</b><button class='btn' data-v='umine'>Results</button></div>${d.attendance.map(a => `<div class='li'><div><b>${E(a.code)}</b><div class='sub'>${E(a.title)}${a.test_average != null ? ` · tests ${a.test_average}%` : ''}</div></div>${a.rate == null ? `<span class='sub'>Not marked</span>` : pill(a.rate + '% present', a.rate < d.min_attendance ? 'bad' : a.rate < 85 ? 'wait' : 'ok')}</div>`).join('')}</div>`;
+};
+
 pages.dash = () => {
     const rogue = currentRole === 'rogue', pending = Object.values(TEST_DATA).filter(t => !t.my_submission && t.status === 'Published'), alerts = NOTIFICATIONS.slice(0, 2), notes = NOTES.filter(n => n.basics_status === 'ready').slice(0, 3);
     return `<div class='row' style='justify-content:space-between;align-items:flex-end'><div><h1 style='margin:0'>Hello ${E(firstName())}</h1><p class='sub' style='margin:4px 0 0'>${DASH.concepts_mastered ? `You have mastered <b style='color:var(--cr)'>${DASH.concepts_mastered} Basics concept${DASH.concepts_mastered === 1 ? '' : 's'}</b>. Keep up the momentum.` : 'Open a Basics and prove your first concept.'}</p></div><div class='card' style='padding:8px 14px'><div class='sub'>${rogue ? 'Account' : 'Level'}</div><b>${rogue ? 'Independent' : E(ME.level || '')}</b></div></div>
 <div class='two' style='margin-top:16px'><div class='stack'>
 <div class='card streak'><div class='sub'>Recent achievements</div><div class='li' style='border:0;padding-bottom:0'><div><b>${DASH.streak_days ? DASH.streak_days + ' day streak' : 'No streak yet'}</b><div class='sub'>${DASH.streak_days ? 'Consistency is key.' : 'Study a concept today to start one.'}</div></div>${DASH.streak_days ? `<span class='b'>New</span>` : ''}</div></div>
 ${rogue ? '' : courseCard()}
+${!rogue && SCHOOL && UNI() ? semesterCard() : ''}
 <div class='grid'>${statProgressCard('Basics completion', (DASH.basics_completion || 0) + '%', level(DASH.basics_completion || 0), DASH.basics_completion || 0)}${rogue ? statProgressCard('Concepts started', String(DASH.units_started || 0), 'so far', Math.min(100, (DASH.units_started || 0) * 10)) : statProgressCard('Course completion', (DASH.course_completion || 0) + '%', level(DASH.course_completion || 0), DASH.course_completion || 0)}${statProgressCard('Average mastery', (DASH.average_mastery || 0) + '%', level(DASH.average_mastery || 0), DASH.average_mastery || 0)}</div>
 <div class='card'><div class='ach-head'><b>Learning activity</b><span class='ach-key'><span><i></i>Phases finished</span><span><i class='kb'></i>Mastery checks</span></span></div>${activityChart((DASH.activity || {}).active || [0, 0, 0, 0, 0, 0, 0], (DASH.activity || {}).review || [0, 0, 0, 0, 0, 0, 0], { int: true, la: 'Phases', lb: 'Mastery checks', sa: 'Phases this week', sb: 'Mastery checks' })}</div>
 ${rogue ? '' : `<div class='row'><div class='card' style='flex:1 1 240px'><b>Quick actions</b><div class='chips' style='margin-top:10px'><button data-v='courses'>All courses</button><button data-v='basics'>Basics</button><button data-v='assign'>Assignments</button></div></div></div>`}
@@ -38,7 +46,7 @@ ${rogue ? '' : `<div class='row'><div class='card' style='flex:1 1 240px'><b>Qui
 <div class='card'><div class='row' style='justify-content:space-between'><b>Recent alerts</b><span class='b'>${unreadCount()}</span></div>${alerts.map(a => `<div class='li'><div><b>${E(a[1])}</b><div class='sub'>${E(a[2])}</div></div></div>`).join('') || `<p class='sub'>Nothing new.</p>`}</div>
 ${rogue ? '' : `<div class='card'><div class='row' style='justify-content:space-between'><b>Assignments</b><button class='btn' data-v='assign'>View all</button></div>${pending.slice(0, 3).map(t => `<div class='li'><div><b>${E(t.course_code)}</b><div class='sub'>${E(t.title)} · ${E(fmtDay(t.due_at))}</div></div><span class='b'>Pending</span></div>`).join('') || `<p class='sub'>You are all caught up.</p>`}</div>${scheduleCard()}`}
 <div class='card'><b>${rogue ? 'Your notes' : 'Recent lessons'}</b><div class='chips' style='margin:10px 0'>${notes.map(n => `<button data-th='${E(n.id)}'>${E(n.title)}</button>`).join('') || `<span class='sub'>${rogue ? 'Add a note to get started.' : 'No lessons yet.'}</span>`}</div><button class='btn' style='width:100%' data-v='${rogue ? 'notes' : 'lecture'}'>${rogue ? 'Open threads' : 'Open lessons'}</button></div>
-<div class='card hero'><div class='sub'>Exam preparation</div><p>Practice questions built from your notes and your missed concepts.</p><button class='btn' disabled>Coming soon</button></div>
+${!rogue && SCHOOL ? `<div class='card hero'><div class='sub'>Exam preparation</div><p>Past WAEC, NECO and JAMB questions and your ${UNI() ? 'university' : 'school'}'s own past papers. Basics are built on what you miss.</p><button class='btn' data-v='prep'>Practise now</button></div>` : ''}
 </div></div>`;
 };
 

@@ -48,6 +48,12 @@ def create_app(settings=None) -> FastAPI:
         db = get_db()                       # opens the database and applies pending migrations
         register_jobs()
         try:
+            from app.services.reset import reset_if_requested
+
+            reset_if_requested(db)
+        except Exception:
+            logger.exception("could not run the requested full reset")
+        try:
             from app.services.first_run import create_first_school
 
             create_first_school(db)

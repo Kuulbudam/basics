@@ -70,3 +70,6 @@
 }
 
 .swarn:last-child { border-bottom:0; }
+
+.sov-start { display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; margin-bottom:16px; border-left:4px solid var(--k2); }
+.sov-start p { margin:2px 0 0; }

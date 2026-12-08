@@ -835,4 +835,61 @@ MIGRATIONS: list[tuple[str, list]] = [
             "CREATE INDEX ix_course_attendance ON course_attendance(term_id, course_id)",
         ],
     ),
+    (
+        "0007_pilot_ready",
+        [
+            # Small key/value store that survives a full reset (see services/reset.py).
+            """CREATE TABLE app_meta (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )""",
+            # Fees: flat, per registered credit unit, or tied to one course; optionally
+            # limited to a department and/or level (universities).
+            "ALTER TABLE fee_items ADD COLUMN basis TEXT NOT NULL DEFAULT 'flat'",
+            "ALTER TABLE fee_items ADD COLUMN course_id TEXT REFERENCES academic_courses(id) ON DELETE CASCADE",
+            "ALTER TABLE fee_items ADD COLUMN department TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE fee_items ADD COLUMN level TEXT NOT NULL DEFAULT ''",
+            # Each catalogue course has one teaching space (notes, tests, submissions).
+            "ALTER TABLE academic_courses ADD COLUMN lms_course_id TEXT REFERENCES courses(id) ON DELETE SET NULL",
+            # Question bank: the school's own past exams, and exam-prep (WAEC/NECO/JAMB) questions.
+            """CREATE TABLE bank_questions (
+                id TEXT PRIMARY KEY,
+                organization_id TEXT NOT NULL REFERENCES organizations(id),
+                bank TEXT NOT NULL DEFAULT 'school',
+                exam TEXT NOT NULL DEFAULT '',
+                subject TEXT NOT NULL,
+                year TEXT NOT NULL DEFAULT '',
+                session_label TEXT NOT NULL DEFAULT '',
+                class_id TEXT REFERENCES school_classes(id) ON DELETE SET NULL,
+                course_id TEXT REFERENCES academic_courses(id) ON DELETE SET NULL,
+                kind TEXT NOT NULL DEFAULT 'mcq',
+                body TEXT NOT NULL,
+                options_json TEXT NOT NULL DEFAULT '[]',
+                answer TEXT NOT NULL DEFAULT '',
+                explanation TEXT NOT NULL DEFAULT '',
+                marks REAL NOT NULL DEFAULT 1,
+                created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+                created_at TEXT NOT NULL,
+                CHECK (bank IN ('school', 'exam')),
+                CHECK (kind IN ('mcq', 'theory'))
+            )""",
+            "CREATE INDEX ix_bank_questions ON bank_questions(organization_id, bank, subject, year)",
+            """CREATE TABLE practice_attempts (
+                id TEXT PRIMARY KEY,
+                organization_id TEXT NOT NULL REFERENCES organizations(id),
+                student_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                title TEXT NOT NULL,
+                question_ids_json TEXT NOT NULL DEFAULT '[]',
+                answers_json TEXT NOT NULL DEFAULT '{}',
+                score REAL,
+                max_score REAL,
+                review_json TEXT NOT NULL DEFAULT '[]',
+                submission_id TEXT REFERENCES submissions(id) ON DELETE SET NULL,
+                created_at TEXT NOT NULL,
+                submitted_at TEXT
+            )""",
+            "CREATE INDEX ix_practice_student ON practice_attempts(student_id, created_at)",
+        ],
+    ),
 ]

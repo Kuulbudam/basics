@@ -55,17 +55,34 @@ function feeItems() {
     const d = load('feeitems', '/api/school/fees/items', 'sfees');
     if (!d) return loading('', '');
     if (d.error) return empty(d.error);
-    const total = d.items.filter(i => !i.optional && !i.class_id && !i.section).reduce((a, i) => a + i.amount, 0);
+    const total = d.items.filter(i => !i.optional && !i.class_id && !i.section && i.basis === 'flat' && !i.department && !i.level).reduce((a, i) => a + i.amount, 0);
     return `<p class='sub'>${UNI() ? 'Every student gets the fees for the whole university, their faculty and their level group. Optional fees (hostel, shuttle) are added per student.' : 'Every student gets the fees for the whole school, their section and their class. Optional fees (bus, lunch) are added per student.'}</p>
-<div class='card stable'>${d.items.length ? `<table class='tb'><thead><tr><th>Fee</th><th>Applies to</th><th class='nr'>Amount</th><th></th></tr></thead><tbody>${d.items.map(i => `<tr><td><b>${E(i.name)}</b> ${i.optional ? pill('Optional', 'n') : ''}</td><td>${i.class_name ? E(i.class_name) : i.section ? E(i.section) + (UNI() ? '' : ' section') : 'Every student'}</td><td class='nr'>${money(i.amount)}</td><td class='ar'>${can('fees', 'edit') ? `<button class='btn sm' data-fedit='${i.id}'>Edit</button>` : ''}</td></tr>`).join('')}<tr><td colspan='2' class='sub'>Every student pays at least</td><td class='nr'><b>${money(total)}</b></td><td></td></tr></tbody></table>` : empty('No fees yet for this term.')}</div>`;
+<div class='card stable'>${d.items.length ? `<table class='tb'><thead><tr><th>Fee</th><th>Applies to</th><th class='nr'>Amount</th><th></th></tr></thead><tbody>${d.items.map(i => `<tr><td><b>${E(i.name)}</b> ${i.optional ? pill('Optional', 'n') : ''}</td><td>${feeAppliesTo(i)}</td><td class='nr'>${money(i.amount)}${i.basis === 'per_unit' ? `<span class='sub'> /unit</span>` : ''}</td><td class='ar'>${can('fees', 'edit') ? `<button class='btn sm' data-fedit='${i.id}'>Edit</button>` : ''}</td></tr>`).join('')}<tr><td colspan='2' class='sub'>Every student pays at least</td><td class='nr'><b>${money(total)}</b></td><td></td></tr></tbody></table>` : empty('No fees yet for this term.')}</div>`;
 }
 
 function feeForm(i) {
-    const dir = SC.dir || {}, sections = [...new Set((dir.classes || []).map(c => c.section).filter(Boolean))];
-    return `<h2>${i ? 'Edit fee' : 'New fee'}</h2><form class='sform' data-fsave='${i ? i.id : ''}'><div class='sgrid'>${fieldHtml({ key: 'name', label: 'Name', required: true }, i ? i.name : '')}${fieldHtml({ key: 'amount', label: 'Amount (₦)', type: 'number', required: true }, i ? i.amount : '')}
-<label class='fl'>Applies to<select name='applies'><option value=''>Every student</option>${sections.map(s => `<option value='section:${E(s)}'${i && i.section === s ? ' selected' : ''}>${E(s)}${UNI() ? '' : ' section'}</option>`).join('')}${(dir.classes || []).map(c => `<option value='class:${c.id}'${i && i.class_id === c.id ? ' selected' : ''}>${E(c.name)} only</option>`).join('')}</select></label></div>
-<label class='kp'><input type='checkbox' name='optional' ${i && i.optional ? 'checked' : ''}><span>Optional: added only to students who take it (bus, lunch, boarding)</span></label>
-<p class='sub'>Changing an amount updates invoices that already include this fee.</p><div class='sform-foot'><button class='btn p' type='submit'>Save fee</button>${i && can('fees', 'approve') ? `<button class='btn danger' type='button' data-fdel='${i.id}'>Delete fee</button>` : ''}</div></form>`;
+    const dir = SC.dir || {}, sections = [...new Set((dir.classes || []).map(c => c.section).filter(Boolean))], uni = UNI();
+    const basis = (i && i.basis) || 'flat';
+    const levels = [...new Set((dir.classes || []).map(c => c.level).filter(Boolean))].sort();
+    return `<h2>${i ? 'Edit fee' : 'New fee'}</h2><form class='sform' data-fsave='${i ? i.id : ''}'><div class='sgrid'>${fieldHtml({ key: 'name', label: 'Name', required: true }, i ? i.name : '')}${fieldHtml({ key: 'amount', label: uni ? 'Amount (₦), or ₦ per unit' : 'Amount (₦)', type: 'number', required: true }, i ? i.amount : '')}
+${uni ? `<label class='fl'>Charged<select name='basis' data-fbasis><option value='flat'${basis === 'flat' ? ' selected' : ''}>Once per student</option><option value='per_unit'${basis === 'per_unit' ? ' selected' : ''}>Per registered credit unit</option><option value='course'${basis === 'course' ? ' selected' : ''}>Only to students taking one course</option></select></label>
+<label class='fl' data-fcourse${basis === 'course' ? '' : ' hidden'}>Course<select name='course_id'><option value=''>Choose…</option>${(dir.courses || []).map(c => `<option value='${c.course_id}'${i && i.course_id === c.course_id ? ' selected' : ''}>${E(c.code)} · ${E(c.title)}</option>`).join('')}</select></label>
+<label class='fl'>Department <span class='opt'>optional</span><select name='department'><option value=''>All departments</option>${(dir.departments || []).map(d => `<option${i && i.department === d.name ? ' selected' : ''}>${E(d.name)}</option>`).join('')}</select></label>
+<label class='fl'>Level <span class='opt'>optional</span><select name='level'><option value=''>All levels</option>${(levels.length ? levels : ['100', '200', '300', '400', '500']).map(l => `<option value='${E(l)}'${i && i.level === l ? ' selected' : ''}>${E(l)}L</option>`).join('')}</select></label>` : ''}
+<label class='fl'>${uni ? 'Faculty or level group' : 'Applies to'} <span class='opt'>optional</span><select name='applies'><option value=''>${uni ? 'Any' : 'Every student'}</option>${sections.map(s => `<option value='section:${E(s)}'${i && i.section === s ? ' selected' : ''}>${E(s)}${uni ? '' : ' section'}</option>`).join('')}${(dir.classes || []).map(c => `<option value='class:${c.id}'${i && i.class_id === c.id ? ' selected' : ''}>${E(c.name)} only</option>`).join('')}</select></label></div>
+<label class='kp'><input type='checkbox' name='optional' ${i && i.optional ? 'checked' : ''}><span>Optional: added only to students who take it (${uni ? 'hostel, shuttle' : 'bus, lunch, boarding'})</span></label>
+<p class='sub'>${uni ? 'Per-unit and per-course fees follow each student\'s approved course registration, and invoices update when it changes. ' : ''}Changing an amount updates invoices that already include this fee.</p><div class='sform-foot'><button class='btn p' type='submit'>Save fee</button>${i && can('fees', 'approve') ? `<button class='btn danger' type='button' data-fdel='${i.id}'>Delete fee</button>` : ''}</div></form>`;
+}
+
+function feeAppliesTo(i) {
+    const bits = [];
+    if (i.basis === 'per_unit') bits.push('Per credit unit');
+    if (i.basis === 'course') bits.push(i.course ? 'Students taking ' + E(i.course) : 'One course');
+    if (i.department) bits.push(E(i.department));
+    if (i.level) bits.push(E(i.level) + 'L');
+    if (i.class_name) bits.push(E(i.class_name));
+    else if (i.section) bits.push(E(i.section) + (UNI() ? '' : ' section'));
+    return bits.join(' · ') || 'Every student';
 }
 
 function debtorsView() {
@@ -75,7 +92,7 @@ function debtorsView() {
     const ages = ['0-29', '30-59', '60-89', '90+'], sum = a => d.filter(x => x.age === a).reduce((s, x) => s + x.balance, 0);
     return `<div class='kpis'>${ages.map(a => `<div class='card kpi'><div class='sub'>${a} days</div><div class='big'>${moneyShort(sum(a))}</div><div class='sub'>${d.filter(x => x.age === a).length} families</div></div>`).join('')}</div>
 ${can('fees', 'edit') && d.length ? `<div class='sbar'><span class='sub'>Reminders go to each family's parent account. Families with no parent linked are skipped.</span><button class='btn p' data-fremind>Send reminders to all ${d.length}</button></div>` : ''}
-<div class='card stable'>${d.length ? `<table class='tb'><thead><tr><th>Student</th><th>${W('Class')}</th><th class='nr'>Balance</th><th>Age</th><th>${UNI() ? 'Sponsors' : 'Parents'}</th></tr></thead><tbody>${d.map(x => `<tr class='sclick' data-fopen='${x.id}' tabindex='0'><td><b>${E(x.student)}</b></td><td>${E(x.class_name)}</td><td class='nr'><b>${money(x.balance)}</b></td><td>${pill(x.age + ' days', x.days >= 60 ? 'bad' : x.days >= 30 ? 'wait' : 'n')}</td><td>${x.parents.map(p => E(p.name) + (p.phone ? ` <span class='sub'>${E(p.phone)}</span>` : '')).join('<br>') || `<span class='sub'>None linked</span>`}</td></tr>`).join('')}</tbody></table>` : empty(`Nobody owes anything this ${W('term')}.`)}</div>`;
+<div class='card stable'>${d.length ? `<table class='tb'><thead><tr><th>Student</th><th>${W('Class')}</th><th class='nr'>Balance</th><th>Age</th><th>Parents</th></tr></thead><tbody>${d.map(x => `<tr class='sclick' data-fopen='${x.id}' tabindex='0'><td><b>${E(x.student)}</b></td><td>${E(x.class_name)}</td><td class='nr'><b>${money(x.balance)}</b></td><td>${pill(x.age + ' days', x.days >= 60 ? 'bad' : x.days >= 30 ? 'wait' : 'n')}</td><td>${x.parents.map(p => E(p.name) + (p.phone ? ` <span class='sub'>${E(p.phone)}</span>` : '')).join('<br>') || `<span class='sub'>None linked</span>`}</td></tr>`).join('')}</tbody></table>` : empty(`Nobody owes anything this ${W('term')}.`)}</div>`;
 }
 
 function paymentsView() {
@@ -182,7 +199,8 @@ document.addEventListener('submit', async e => {
     } else if (f = e.target.closest('[data-fsave]')) {
         e.preventDefault();
         const v = formValues(f), [kind, val] = (v.applies || '').split(':');
-        const body = { name: v.name, amount: v.amount, optional: v.optional, class_id: kind === 'class' ? val : null, section: kind === 'section' ? val : '' };
+        const body = { name: v.name, amount: v.amount, optional: v.optional, class_id: kind === 'class' ? val : null, section: kind === 'section' ? val : '',
+            basis: v.basis || 'flat', course_id: v.basis === 'course' ? v.course_id : null, department: v.department || '', level: v.level || '' };
         const id = f.dataset.fsave;
         if (await attempt(() => id ? api.put('/api/school/fees/items/' + id, body) : api.post('/api/school/fees/items', body), { success: 'Fee saved' })) {
             closeModal(); drop('feeitems'); feesChanged();
@@ -195,4 +213,11 @@ document.addEventListener('input', e => {
     TAB.invq = e.target.value;
     clearTimeout(e.target._t);
     e.target._t = setTimeout(() => { redrawSchool('sfees'); const s = $('[data-finvq]'); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }, 250);
+});
+
+document.addEventListener('change', e => {
+    const b = e.target.closest('[data-fbasis]');
+    if (!b) return;
+    const box = b.closest('form').querySelector('[data-fcourse]');
+    if (box) box.hidden = b.value !== 'course';
 });

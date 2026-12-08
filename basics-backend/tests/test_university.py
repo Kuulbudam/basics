@@ -167,8 +167,12 @@ def test_course_registration_limits_and_adviser_approval(uni):
     refused(lambda: U.save_registration(db, ann, None, [uni["csc102"]["id"]]), 400)    # second-semester course
     out = U.save_registration(db, ann, None, [uni["csc101"]["id"], uni["mth101"]["id"]])
     assert out["units"] == 5 and out["status"] == "pending" and out["warnings"]       # below the 15-unit minimum
+    # over the unit limit: the student can submit it, but only the Head of Department (or above) can approve it
     institution.save_settings(db, uni["admin"], {"max_units": 4, "min_units": 0})
-    refused(lambda: U.save_registration(db, ann, None, [uni["csc101"]["id"], uni["mth101"]["id"], uni["phy101"]["id"]]), 400)
+    over = U.save_registration(db, ann, None, [uni["csc101"]["id"], uni["mth101"]["id"], uni["phy101"]["id"]])
+    assert over["status"] == "pending" and any("Head of Department" in w for w in over["warnings"])
+    refused(lambda: U.decide_registration(db, uni["adviser"], ann.user_id, "approved"), 409)
+    U.save_registration(db, ann, None, [uni["csc101"]["id"], uni["mth101"]["id"]])
     institution.save_settings(db, uni["admin"], {"max_units": 24, "min_units": 15})
     # the adviser covers CSC 100L only
     assert [q["name"] for q in U.registration_queue(db, uni["adviser"])] == [ann.name]
@@ -241,6 +245,9 @@ def test_gpa_cgpa_carryovers_and_probation(uni):
     core.save_term(db, uni["admin"], None, {"session": "2027/2028", "name": "First Semester", "current": True})
     reg = U.registration(db, uni["ann"])
     assert [c["code"] for c in reg["carryovers"]] == ["MTH 101"]
+    # the carryover is registered for her automatically, and she cannot leave it out
+    assert [(r["code"], r["carryover"]) for r in reg["registered"]] == [("MTH 101", True)]
+    refused(lambda: U.save_registration(db, uni["ann"], None, [uni["csc101"]["id"]]), 400)
     out = U.save_registration(db, uni["ann"], None, [uni["mth101"]["id"]])
     assert out["registered"][0]["carryover"]
     # sponsors see the CGPA too

@@ -34,8 +34,17 @@ function scoresView(k) {
     const edit = can('results', 'edit');
     return picker + `<div class='card'><div class='row' style='justify-content:space-between'><b>${E(d.subject)} · ${E(d.class)}</b><span class='sub'>CA out of ${d.ca_max} · exam out of ${d.exam_max}</span></div>
 <form data-ressave='${k}'><input type='hidden' name='subject' value='${E(d.subject)}'><table class='tb sres-t'><thead><tr><th>Student</th><th class='nr'>CA</th><th class='nr'>Exam</th><th class='nr'>Total</th><th>Grade</th></tr></thead><tbody>${d.rows.map(r => `<tr><td><b>${E(r.name)}</b>${r.locked ? ' ' + pill('Published', 'ok') : ''}</td><td class='nr'><input type='number' step='0.5' min='0' max='${d.ca_max}' name='ca-${r.id}' value='${r.ca ?? ''}' ${edit && (!r.locked || can('results', 'approve')) ? '' : 'disabled'} aria-label='CA score for ${E(r.name)}'></td><td class='nr'><input type='number' step='0.5' min='0' max='${d.exam_max}' name='exam-${r.id}' value='${r.exam ?? ''}' ${edit && (!r.locked || can('results', 'approve')) ? '' : 'disabled'} aria-label='Exam score for ${E(r.name)}'></td><td class='nr'><b>${r.total ?? ''}</b></td><td>${r.grade ? pill(r.grade, r.grade === 'F' ? 'bad' : r.grade <= 'B' ? 'ok' : 'n') : ''}</td></tr>`).join('') || `<tr><td colspan='5'>${empty('No students in this class.')}</td></tr>`}</tbody></table>
-${edit ? `<div class='sform-foot'><button class='btn p' type='submit'>Save scores</button><span class='sub'>Leave both boxes empty to remove a score.</span></div>` : ''}</form></div>`;
+${edit ? `<div class='sform-foot'><button class='btn p' type='submit'>Save scores</button>${d.spaces && d.spaces.length ? `<button class='btn' type='button' data-cafill='sec'>Fill CA from tests</button>` : ''}<span class='sub'>Leave both boxes empty to remove a score.</span></div>` : ''}</form></div>`;
 }
+
+// Pick which marked tests count towards CA; each student's average on them is
+// scaled to the CA maximum. Used by the secondary and university score sheets.
+function caFillForm(groups, caMax) {
+    return `<h2>Fill CA from tests</h2><p class='sub'>Each student's average on the tests you tick becomes their CA, scaled to ${caMax} (an 80% average gives ${Math.round(caMax * 0.8 * 10) / 10}). A test a student didn't submit counts as 0. Exam scores are kept. You can still edit any score afterwards.</p>
+<form class='sform' data-cafillgo>${groups.map(g => `${g.title ? `<h3 class='sfh'>${E(g.title)}</h3>` : ''}<div class='kpick'>${g.tests.map(t => `<label class='kp'><input type='checkbox' name='t-${t.id}' data-course='${g.id || ''}' checked><span>${E(t.title)}</span><span class='sub'>${E(t.kind || '')}${t.marked != null ? ' · ' + t.marked + ' marked' : ''}</span></label>`).join('')}</div>`).join('')}
+<div class='sform-foot'><button class='btn p' type='submit'>Fill CA</button></div></form>`;
+}
+let CAFILL = null;
 
 function broadsheetView(k) {
     const b = load('board:' + k, `/api/school/results/${k}/broadsheet`, 'sres');
@@ -43,7 +52,7 @@ function broadsheetView(k) {
     if (b.error) return empty(b.error);
     if (!b.subjects.length) return `<div class='card'>${empty('No scores entered for this class yet.')}</div>`;
     return `${b.checks.length ? `<div class='card sfpend'><b>Check before publishing</b>${b.checks.slice(0, 12).map(c => `<div class='sub'>• ${E(c)}</div>`).join('')}</div>` : ''}
-<div class='card stable'><div class='row' style='justify-content:space-between'><b>${E(b.class)} · ${E(b.term)}</b><span class='sub'>Class average ${b.class_average ?? '—'}</span></div><table class='tb'><thead><tr><th>Student</th>${b.subjects.map(s => `<th class='nr'>${E(s)}</th>`).join('')}<th class='nr'>Total</th><th class='nr'>Average</th>${b.show_positions ? "<th class='nr'>Position</th>" : ''}</tr></thead><tbody>${b.rows.map(r => `<tr><td><b>${E(r.name)}</b></td>${b.subjects.map(s => `<td class='nr'>${r.scores[s] ?? `<span class='sp sp-bad'>—</span>`}</td>`).join('')}<td class='nr'>${r.total}</td><td class='nr'><b>${r.average ?? '—'}</b></td>${b.show_positions ? `<td class='nr'>${r.position ?? ''}</td>` : ''}</tr>`).join('')}</tbody></table></div>
+<div class='card stable'><div class='row' style='justify-content:space-between'><b>${E(b.class)} · ${E(b.term)}</b><span class='sub'>Class average ${b.class_average ?? '—'}</span></div><table class='tb'><thead><tr><th>Student</th>${b.subjects.map(s => `<th class='nr'>${E(s)}</th>`).join('')}<th class='nr'>Total</th><th class='nr'>Average</th>${b.show_positions ? "<th class='nr'>Position</th>" : ''}</tr></thead><tbody>${b.rows.map(r => `<tr><td><b>${E(r.name)}</b></td>${b.subjects.map(s => `<td class='nr'>${r.scores[s] ?? `<span class='sp sp-bad'>—</span>`}</td>`).join('')}<td class='nr'>${r.total}</td><td class='nr'><b>${r.average ?? '—'}</b></td>${b.show_positions ? `<td class='nr'><b>${E(r.position_label || r.position || '')}</b>${r.out_of ? ` <span class='sub'>/ ${r.out_of}</span>` : ''}</td>` : ''}</tr>`).join('')}</tbody></table></div>
 <div class='sform-foot noprint'><button class='btn' data-print>Print broadsheet</button></div>`;
 }
 
@@ -62,7 +71,7 @@ ${drafts[r.id] ? `<label class='fl fw' style='margin-top:10px'>Form teacher's co
 function reportCardHtml(c, editable) {
     const a = c.attendance || {};
     return `<div class='srep'><div class='srep-h'><div><b class='srep-s'>${E(c.school)}</b><div class='sub'>Report card · ${E(c.term)}</div></div>${pill(c.status === 'published' ? 'Published' : 'Draft', c.status === 'published' ? 'ok' : 'wait')}</div>
-<div class='srep-who'><div><span class='sub'>Student</span><b>${E(c.student)}</b></div><div><span class='sub'>Class</span><b>${E(c.class_name)}</b></div><div><span class='sub'>Admission no.</span><b>${E(c.matric)}</b></div><div><span class='sub'>Average</span><b>${c.average ?? '—'}</b></div>${c.position ? `<div><span class='sub'>Position</span><b>${c.position}</b></div>` : ''}<div><span class='sub'>Attendance</span><b>${a.rate == null ? '—' : a.rate + '%'}</b></div></div>
+<div class='srep-who'><div><span class='sub'>Student</span><b>${E(c.student)}</b></div><div><span class='sub'>Class</span><b>${E(c.class_name)}</b></div><div><span class='sub'>Admission no.</span><b>${E(c.matric)}</b></div><div><span class='sub'>Average</span><b>${c.average ?? '—'}</b></div>${c.total != null ? `<div><span class='sub'>Total score</span><b>${c.total}</b></div>` : ''}${c.position ? `<div><span class='sub'>Position in ${W('class')}</span><b>${E(c.position_label || c.position)}${c.out_of ? ` <span class='sub'>of ${c.out_of}</span>` : ''}</b></div>` : ''}<div><span class='sub'>Attendance</span><b>${a.rate == null ? '—' : a.rate + '%'}</b></div></div>
 <table class='tb'><thead><tr><th>Subject</th><th class='nr'>CA</th><th class='nr'>Exam</th><th class='nr'>Total</th><th>Grade</th><th>Remark</th></tr></thead><tbody>${c.subjects.map(s => `<tr><td>${E(s.subject)}</td><td class='nr'>${s.ca ?? ''}</td><td class='nr'>${s.exam ?? ''}</td><td class='nr'><b>${s.total ?? ''}</b></td><td>${E(s.grade)}</td><td class='sub'>${E(s.remark)}</td></tr>`).join('')}</tbody></table>
 ${editable ? `<form class='sform' data-rescardsave='${c.student_id}'><label class='fl fw'>Form teacher's comment<textarea class='ans' name='teacher_comment'>${E(c.teacher_comment)}</textarea></label>${can('results', 'approve') ? `<label class='fl fw'>Principal's comment<textarea class='ans' name='principal_comment'>${E(c.principal_comment)}</textarea></label>` : c.principal_comment ? `<p><b>Principal:</b> ${E(c.principal_comment)}</p>` : ''}<div class='sform-foot noprint'><button class='btn p' type='submit'>Save comments</button>${can('results', 'approve') ? `<button class='btn' type='button' data-rescardpub='${c.student_id}:${c.status === 'published' ? 'draft' : 'published'}'>${c.status === 'published' ? 'Unpublish' : 'Publish to parent'}</button>` : ''}<button class='btn' type='button' data-print>Print</button></div></form>`
             : `${c.teacher_comment ? `<p class='srep-c'><b>Form teacher:</b> ${E(c.teacher_comment)}</p>` : ''}${c.principal_comment ? `<p class='srep-c'><b>Principal:</b> ${E(c.principal_comment)}</p>` : ''}<div class='sform-foot noprint'><button class='btn' data-print>Print or save as PDF</button></div>`}</div>`;
@@ -103,6 +112,19 @@ document.addEventListener('submit', async e => {
 document.addEventListener('click', async e => {
     const t = e.target;
     let x;
+    if (x = t.closest('[data-cafill]')) {
+        if (x.dataset.cafill === 'sec') {
+            const k = TAB.resk || SC.dir.classes[0].id, subs = SC['subs:' + k] || [], sub = TAB.ressub || subs[0];
+            const d = SC[`sheet:${k}:${sub}`];
+            CAFILL = { url: `/api/school/results/${k}/ca-from-tests`, body: { subject: sub, term_id: d.term_id }, key: `sheet:${k}:${sub}` };
+            openModal(caFillForm(d.spaces.map(sp => ({ id: sp.id, title: d.spaces.length > 1 ? `${sp.code || ''} ${sp.title || ''}`.trim() : '', tests: sp.tests })), d.ca_max), true);
+        } else {
+            const id = x.dataset.cafill, d = SC['usheet:' + id];
+            CAFILL = { url: `/api/school/uni/courses/${id}/ca-from-tests`, body: {}, key: 'usheet:' + id };
+            openModal(caFillForm([{ id: d.space_id, title: '', tests: d.space_tests }], d.ca_max), true);
+        }
+        return;
+    }
     if (x = t.closest('[data-rescard]')) {
         const c = await attempt(() => api.get('/api/school/report-cards/' + x.dataset.rescard));
         if (c) openModal(reportCardHtml(c, can('results', 'edit')), true);
@@ -134,5 +156,19 @@ document.addEventListener('click', async e => {
         if (!confirm('Publish every report card in this class? Parents and students are told and can read them.')) return;
         const r = await attempt(() => api.post(`/api/school/results/${x.dataset.respub}/publish`, {}));
         if (r) { toast(`${r.published} report cards published`); resChanged(x.dataset.respub); }
+    }
+});
+
+document.addEventListener('submit', async e => {
+    const f = e.target.closest('[data-cafillgo]');
+    if (!f || !CAFILL) return;
+    e.preventDefault();
+    const ticked = [...f.querySelectorAll('input[type=checkbox]:checked')];
+    if (!ticked.length) return toast('Tick at least one test.');
+    const body = { ...CAFILL.body, test_ids: ticked.map(b => b.name.slice(2)) };
+    if (ticked[0].dataset.course) body.course_id = ticked[0].dataset.course;
+    if (new Set(ticked.map(b => b.dataset.course)).size > 1) return toast('Choose tests from one course at a time.');
+    if (await attempt(() => api.post(CAFILL.url, body), { success: 'CA filled from tests. Check the scores, then save or submit.' })) {
+        closeModal(); drop(CAFILL.key, 'uboard'); redrawSchool('sres');
     }
 });
