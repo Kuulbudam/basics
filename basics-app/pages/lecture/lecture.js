@@ -133,11 +133,14 @@ function noteArticle(note) {
 }
 
 // ---------------------------------------------------------------- modules in the side panel
+// The lesson's module list in the side panel can be folded away; the choice is remembered.
+let modulesOpen = (() => { try { return localStorage.getItem('basics.modules') !== 'closed'; } catch (e) { return true; } })();
+
 const modulesHtml = note => {
     const mods = noteModules(note);
     if (mods.length < 2)
         return '';
-    return `<div class='sec'>${note.timeline.length ? 'IN THIS LESSON' : 'MODULES'}</div><div class='mods'>${mods.map((m, i) => `<button class='mrow${i ? '' : ' on'}' data-mod='${i}'><span class='mn'>${String(i + 1).padStart(2, '0')}</span><span class='mt'>${E(m.title)}<small>${Math.max(1, Math.round(m.text.split(/\s+/).length / 200))} min</small></span></button>`).join('')}</div>`;
+    return `<button class='sec sec-tog' data-modtog aria-expanded='${modulesOpen}' aria-controls='mods-list'><span>${note.timeline.length ? 'IN THIS LESSON' : 'MODULES'} <span class='sec-n'>${mods.length}</span></span>${icon('chev', 14)}</button><div class='mods' id='mods-list'${modulesOpen ? '' : ' hidden'}>${mods.map((m, i) => `<button class='mrow${i ? '' : ' on'}' data-mod='${i}'><span class='mn'>${String(i + 1).padStart(2, '0')}</span><span class='mt'>${E(m.title)}<small>${Math.max(1, Math.round(m.text.split(/\s+/).length / 200))} min</small></span></button>`).join('')}</div>`;
 };
 
 // ---------------------------------------------------------------- suggested videos per module
@@ -343,6 +346,13 @@ document.addEventListener('click', async e => {
             b.setAttribute('aria-pressed', highlightsOn);
             b.title = (highlightsOn ? 'Hide' : 'Show') + ' highlights';
         });
+        return;
+    }
+    if (t.closest('[data-modtog]')) {
+        modulesOpen = !modulesOpen;
+        try { localStorage.setItem('basics.modules', modulesOpen ? 'open' : 'closed'); } catch (e) { /* not kept */ }
+        document.querySelectorAll('#v-lecture [data-modtog]').forEach(b => b.setAttribute('aria-expanded', modulesOpen));
+        document.querySelectorAll('#v-lecture .mods').forEach(m => { m.hidden = !modulesOpen; });
         return;
     }
     if (t.closest('[data-vsw]')) {
