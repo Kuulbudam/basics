@@ -519,3 +519,22 @@ def test_a_student_photographs_a_written_answer_and_gets_editable_text():
     err(lambda: assessments.read_answer_photos(db, w["teacher"], test["id"], 0, [("page.jpg", image_bytes())]), 403)
     assessments.submit_answers(db, w["ann"], test["id"], [{"q": 0, "text": got["text"]}])
     err(lambda: assessments.read_answer_photos(db, w["ann"], test["id"], 0, [("page.jpg", image_bytes())]), 409)
+
+
+def test_lesson_basics_are_built_once_and_shared_by_the_whole_class():
+    from app.engine import get_engine
+
+    db = fresh()
+    w = make_school(db, "Alpha School", "alpha")
+    nid = w["note"]["id"]
+    assert notes.get_note(db, w["ann"], nid)["basics_status"] == "ready"
+    built = db.scalar("SELECT COUNT(*) FROM basics_units WHERE note_id = ?", (nid,))
+    assert built == len(notes.get_note(db, w["ann"], nid)["map"]["nodes"])   # every concept, saved with the note
+
+    engine, calls = get_engine(), []
+    real = engine.provider.complete
+    engine.provider.complete = lambda req: calls.append(req.task) or real(req)
+    engine.units._items.clear()                       # a fresh server: only the database remembers
+    a = notes.open_thread(db, w["ann"], nid, "Cranium", ["Skull"])["unit"]["unit_id"]
+    b = notes.open_thread(db, w["ben"], nid, "Cranium", ["Skull"])["unit"]["unit_id"]
+    assert a == b and calls == []                     # nobody waits for the AI again

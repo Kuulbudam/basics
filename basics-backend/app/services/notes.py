@@ -22,7 +22,12 @@ from app.services.notifications import notify_many
 logger = logging.getLogger("basics.notes")
 
 MIN_BODY = 40
-PREBUILD = max(1, int(os.getenv("BASICS_NOTE_PREBUILD", "3")))   # concepts built before a lesson is "ready"
+# Concepts built before a lesson shows as "ready". 0: the lesson is ready as soon
+# as it is mapped; every concept is then built in the background (main concept
+# first) and saved for the whole class, and one a student taps first is built
+# on the spot and saved for everyone else.
+PREBUILD = max(0, int(os.getenv("BASICS_NOTE_PREBUILD", "0")))
+RATE_LIMIT_RETRY = 45          # seconds before a note job tries again after "the AI is busy"
 MAX_BODY = 60000
 MAX_TITLE = 200
 
@@ -366,7 +371,7 @@ def generate_basics(db: Database, ctx: Ctx, note_id: str) -> dict:
             (iso(), note_id),
         )
 
-    jobs.enqueue(db, "note_basics", note_id, org_id=ctx.org_id)
+    jobs.enqueue(db, "note_basics", note_id, org_id=ctx.org_id, max_attempts=12)
     return get_note(db, ctx, note_id)
 
 
@@ -393,14 +398,14 @@ def run_note_job(db: Database, note_id: str) -> None:
         with db.reader() as c:
             preload_units(c, [engine.unit_id_for(r) for r in requests])
 
-        units = engine.build_units(requests)
+        units = engine.build_units(requests) if requests else []
     except EngineError as exc:
         if getattr(exc, "transient", False):
-            raise jobs.RetryLater(str(exc)) from exc
+            raise jobs.RetryLater(str(exc), delay=RATE_LIMIT_RETRY) from exc
         raise
     except AppError as exc:
-        if exc.status in (502, 503):
-            raise jobs.RetryLater(exc.detail) from exc
+        if exc.status in (429, 502, 503):
+            raise jobs.RetryLater(exc.detail, delay=RATE_LIMIT_RETRY) from exc
         raise
 
     with db.tx() as c:
@@ -413,8 +418,8 @@ def run_note_job(db: Database, note_id: str) -> None:
         )
     ratelimit_record(db, row, len(units))
 
-    if len(map_dict["nodes"]) > PREBUILD:
-        jobs.enqueue(db, "note_warm", note_id, org_id=row["organization_id"], max_attempts=8)
+    if len(map_dict["nodes"]) > len(units):
+        jobs.enqueue(db, "note_warm", note_id, org_id=row["organization_id"], max_attempts=30)
 
 
 def run_warm_job(db: Database, note_id: str) -> None:
@@ -435,7 +440,8 @@ def run_warm_job(db: Database, note_id: str) -> None:
 
     owner = row["owner_id"] if row["organization_id"] is None else None
     made = 0
-    for node in map_dict.get("nodes", []):
+    anchor = map_dict.get("anchor")
+    for node in sorted(map_dict.get("nodes", []), key=lambda n: n.get("id") != anchor):
         if slug(node["name"]) in built:
             continue
         try:
@@ -446,7 +452,7 @@ def run_warm_job(db: Database, note_id: str) -> None:
         except EngineError as exc:
             if getattr(exc, "transient", False):
                 ratelimit_record(db, row, made)
-                raise jobs.RetryLater(str(exc)) from exc
+                raise jobs.RetryLater(str(exc), delay=RATE_LIMIT_RETRY) from exc
             logger.warning("could not prebuild %r for note %s: %s", node["name"], note_id, exc)
             continue
         with db.tx() as c:
