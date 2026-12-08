@@ -900,4 +900,14 @@ MIGRATIONS: list[tuple[str, list]] = [
             "ALTER TABLE courses ADD COLUMN school_class_id TEXT REFERENCES school_classes(id) ON DELETE SET NULL",
         ],
     ),
+    (
+        "0009_terms_for_courses",
+        [
+            # A test belongs to the term it was set in, so CA counts only that term's work.
+            "ALTER TABLE tests ADD COLUMN term_id TEXT REFERENCES terms(id) ON DELETE SET NULL",
+            # A student who left a course (moved class, or a new semester without registering
+            # for it again) keeps their past work but drops out of the course's current lists.
+            "ALTER TABLE enrollments ADD COLUMN ended_at TEXT",
+        ],
+    ),
 ]

@@ -231,8 +231,14 @@ document.addEventListener('submit', async e => {
     } else if (f = e.target.closest('[data-tsave]')) {
         e.preventDefault();
         const v = formValues(f), id = f.dataset.tsave;
-        if (await attempt(() => id ? api.put('/api/school/terms/' + id, v) : api.post('/api/school/terms', v), { success: W('Term') + ' saved' })) {
+        const r = await attempt(() => id ? api.put('/api/school/terms/' + id, v) : api.post('/api/school/terms', v), { success: W('Term') + ' saved' });
+        if (r) {
             closeModal(); drop('terms', 'overview', 'sdash', 'ureg', 'myfees'); redrawSchool(currentPage);
+            if (r.started) openModal(`<h2>${E(r.label)} has started</h2><p>${UNI()
+                ? 'Students have left last semester’s course spaces. They keep their past work, and are put back in each course they register for this semester. Last semester’s tests no longer count towards CA.'
+                : `Courses carry on with each ${W('class')}. Last term’s tests no longer count towards CA, and stay viewable.`}</p>
+<p><b>Check the timetable:</b> lessons and class times carry over from last ${W('term')}. If any have changed, update them on the Courses page.</p>
+<div class='sform-foot'><button class='btn p' data-mclose data-v='${ME.role === 'admin' && !UNI() ? 'acourse' : 'scourse'}'>Review class times</button><button class='btn' data-mclose>Later</button></div>`);
         }
     } else if (f = e.target.closest('[data-uprofsave]')) {
         e.preventDefault();

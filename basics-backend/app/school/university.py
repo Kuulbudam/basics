@@ -606,8 +606,18 @@ def sync_enrolments(c: Conn, org_id: str, term_id: str, student_id: str) -> None
     for row in c.query("SELECT ac.* FROM course_registrations r JOIN academic_courses ac ON ac.id = r.course_id "
                        "WHERE r.term_id = ? AND r.student_id = ? AND r.status = 'approved'", (term_id, student_id)):
         space = ensure_space(c, org_id, row)
-        if not c.one("SELECT 1 AS ok FROM enrollments WHERE course_id = ? AND user_id = ?", (space, student_id)):
-            c.execute("INSERT INTO enrollments (course_id, user_id, created_at) VALUES (?, ?, ?)", (space, student_id, iso()))
+        c.execute("INSERT INTO enrollments (course_id, user_id, created_at) VALUES (?, ?, ?) "
+                  "ON CONFLICT (course_id, user_id) DO UPDATE SET ended_at = NULL", (space, student_id, iso()))
+
+
+def new_semester_enrolments(c: Conn, org_id: str, term_id: str) -> None:
+    """A new semester: students leave last semester's course spaces (their past work stays,
+    read-only) and are put back only in the courses they register for now."""
+    c.execute("UPDATE enrollments SET ended_at = ? WHERE ended_at IS NULL AND course_id IN "
+              "(SELECT lms_course_id FROM academic_courses WHERE organization_id = ? AND lms_course_id IS NOT NULL)",
+              (iso(), org_id))
+    for r in c.query("SELECT DISTINCT student_id FROM course_registrations WHERE term_id = ? AND status = 'approved'", (term_id,)):
+        sync_enrolments(c, org_id, term_id, r["student_id"])
 
 
 def after_registration_change(c: Conn, org_id: str, term_id: str, student_id: str) -> None:
@@ -688,7 +698,7 @@ def course_sheet(db: Database, ctx: Ctx, course_id: str, term_id: str | None = N
         editor = _is_editor(c, ctx, course)
         reach = _reach(c, ctx, course["department"])
         names = _names(c, org_id)
-        tests, test_avg = _space_tests(c, course, [s["id"] for s in students])
+        tests, test_avg = _space_tests(c, course, [s["id"] for s in students], term_id=term["id"])
     stage = sheet["stage"]
     history = loads(sheet["history_json"], [])
     last_by = history[-1]["by_id"] if history else None
@@ -722,15 +732,17 @@ def course_sheet(db: Database, ctx: Ctx, course_id: str, term_id: str | None = N
             "space_id": course.get("lms_course_id"), "space_tests": tests}
 
 
-def _space_tests(c: Conn, course: dict, student_ids: list[str], only: list[str] | None = None) -> tuple[list[dict], dict]:
-    """Tests in the course's teaching space, and each student's average mark on them (0-100).
+def _space_tests(c: Conn, course: dict, student_ids: list[str], only: list[str] | None = None,
+                 term_id: str | None = None) -> tuple[list[dict], dict]:
+    """This semester's tests in the course's teaching space, and each student's average mark on
+    them (0-100). Tests set in earlier semesters don't count.
 
     A test counts once it has been published; a student with no marked submission for a
     counted test scores 0 on it, as with a missed test in class."""
     if not course.get("lms_course_id"):
         return [], {}
-    tests = c.query("SELECT id, title, kind, status, due_at FROM tests WHERE course_id = ? AND status <> 'Draft' ORDER BY created_at",
-                    (course["lms_course_id"],))
+    tests = c.query("SELECT id, title, kind, status, due_at FROM tests WHERE course_id = ? AND status <> 'Draft' "
+                    "AND (term_id = ? OR term_id IS NULL) ORDER BY created_at", (course["lms_course_id"], term_id or ""))
     if only is not None:
         tests = [t for t in tests if t["id"] in set(only)]
     if not tests or not student_ids:
@@ -761,7 +773,7 @@ def fill_ca_from_tests(db: Database, ctx: Ctx, course_id: str, test_ids: list, t
         cfg = I.config(c, org_id)
         students = _course_students(c, term["id"], course_id)
         chosen = [str(t) for t in (test_ids or [])]
-        tests, avg = _space_tests(c, course, [s["id"] for s in students], chosen or None)
+        tests, avg = _space_tests(c, course, [s["id"] for s in students], chosen or None, term_id=term["id"])
         if not tests:
             raise bad_request("There are no published tests in this course's space to count yet.")
         existing = {r["student_id"]: r for r in c.query("SELECT * FROM course_results WHERE term_id = ? AND course_id = ?",
@@ -1061,7 +1073,7 @@ def my_academics(db: Database, ctx: Ctx, student_id: str | None = None) -> dict:
                     continue
                 rate = _att_rates(c, term["id"], r["course_id"]).get(student_id)
                 course = _course(c, org_id, r["course_id"])
-                tests, avg = _space_tests(c, course, [student_id])
+                tests, avg = _space_tests(c, course, [student_id], term_id=term["id"])
                 att.append({"course_id": r["course_id"], "code": r["code"], "title": r["title"], "units": course["units"],
                             "rate": rate, "tests": len(tests), "test_average": avg.get(student_id) if tests else None,
                             "space_id": course.get("lms_course_id")})

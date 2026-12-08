@@ -82,7 +82,7 @@ def create_announcement(
             )
             if course:
                 recipients += [r["user_id"] for r in c.query(
-                    "SELECT user_id FROM enrollments WHERE course_id = ?", (course["id"],))]
+                    "SELECT user_id FROM enrollments WHERE course_id = ? AND ended_at IS NULL", (course["id"],))]
             else:
                 recipients += [r["id"] for r in c.query(
                     "SELECT id FROM users WHERE organization_id = ? AND role = 'student' AND status = 'Active'",
@@ -107,7 +107,7 @@ def list_announcements(db: Database, ctx: Ctx, limit: int = 30) -> list[dict]:
             "SELECT a.*, c.code AS course_code FROM announcements a "
             "LEFT JOIN courses c ON c.id = a.course_id "
             "WHERE a.organization_id = ? AND (a.course_id IS NULL OR a.course_id IN "
-            "(SELECT course_id FROM enrollments WHERE user_id = ?)) ORDER BY a.created_at DESC LIMIT ?",
+            "(SELECT course_id FROM enrollments WHERE user_id = ? AND ended_at IS NULL)) ORDER BY a.created_at DESC LIMIT ?",
             (org_id, ctx.user_id, limit),
         )
     else:

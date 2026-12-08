@@ -52,12 +52,16 @@ def visible_note_rows(
     elif ctx.role == "instructor":
         sql = _SELECT + "WHERE n.organization_id = ? AND (n.owner_id = ? OR c.instructor_id = ?)"
         params = [ctx.user_id, ctx.org_id, ctx.user_id, ctx.user_id]
-    else:                           # student: published notes of courses they are in
+    else:                           # student: published notes of courses they are in, and kept earlier ones
+        from app.services.courses import kept_course_ids
+
+        kept = kept_course_ids(c, ctx.user_id)
         sql = (
-            _SELECT + "WHERE n.organization_id = ? AND n.status = 'published' AND n.course_id IN "
-            "(SELECT course_id FROM enrollments WHERE user_id = ?)"
+            _SELECT + "WHERE n.organization_id = ? AND n.status = 'published' AND (n.course_id IN "
+            "(SELECT course_id FROM enrollments WHERE user_id = ? AND ended_at IS NULL)"
+            + (f" OR n.course_id IN ({','.join('?' * len(kept))})" if kept else "") + ")"
         )
-        params = [ctx.user_id, ctx.org_id, ctx.user_id]
+        params = [ctx.user_id, ctx.org_id, ctx.user_id, *kept]
 
     if course_id:
         sql += " AND n.course_id = ?"
@@ -266,7 +270,7 @@ def update_note(
 
         if notify_students and row["course_id"]:
             ids = [r["user_id"] for r in c.query(
-                "SELECT user_id FROM enrollments WHERE course_id = ?", (row["course_id"],))]
+                "SELECT user_id FROM enrollments WHERE course_id = ? AND ended_at IS NULL", (row["course_id"],))]
             notify_many(
                 c, org_id=ctx.org_id, user_ids=ids, kind="lesson",
                 title=f"New lesson note: {title or row['title']}",

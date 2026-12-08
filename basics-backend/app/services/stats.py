@@ -153,7 +153,7 @@ def students_analytics(c: Conn, student_ids: list[str], org_id: str) -> dict[str
             f"FROM basics_progress WHERE user_id IN ({marks}) GROUP BY user_id", chunk)}
 
         courses: dict[str, set] = {i: set() for i in chunk}
-        for r in c.query(f"SELECT user_id, course_id FROM enrollments WHERE user_id IN ({marks})", chunk):
+        for r in c.query(f"SELECT user_id, course_id FROM enrollments WHERE user_id IN ({marks}) AND ended_at IS NULL", chunk):
             courses[r["user_id"]].add(r["course_id"])
 
         done: dict[str, set] = {i: set() for i in chunk}
@@ -192,7 +192,7 @@ def _missed_counter(rows: list[dict]) -> Counter:
 
 def instructor_stats(c: Conn, ctx: Ctx, analytics: dict) -> dict:
     students = c.scalar(
-        "SELECT COUNT(DISTINCT e.user_id) FROM enrollments e JOIN courses co ON co.id = e.course_id "
+        "SELECT COUNT(DISTINCT e.user_id) FROM enrollments e JOIN courses co ON co.id = e.course_id AND e.ended_at IS NULL "
         "WHERE co.instructor_id = ? AND co.organization_id = ?", (ctx.user_id, ctx.org_id)) or 0
     rows = c.query(
         "SELECT s.status, s.score, s.max_score, s.submitted_at, s.diagnosis_json, s.graded_at "
@@ -207,7 +207,7 @@ def instructor_stats(c: Conn, ctx: Ctx, analytics: dict) -> dict:
             weekly[_day(r["graded_at"]).weekday()].append(p)
 
     distribution = c.query(
-        "SELECT co.code, COUNT(e.user_id) AS n FROM courses co LEFT JOIN enrollments e ON e.course_id = co.id "
+        "SELECT co.code, COUNT(e.user_id) AS n FROM courses co LEFT JOIN enrollments e ON e.course_id = co.id AND e.ended_at IS NULL "
         "WHERE co.instructor_id = ? AND co.organization_id = ? GROUP BY co.code ORDER BY co.code",
         (ctx.user_id, ctx.org_id))
 

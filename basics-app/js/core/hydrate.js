@@ -46,15 +46,15 @@ function hydrate(d) {
         s: c.schedule, join: c.join_code, students: c.students, k: c.class_id || '', kn: c.class_name || ''
     }));
     COURSES = ME.role === 'student'
-        ? courses.map(c => [c.code, c.title, c.completion || 0, c.lessons_left || 0, DASH.average_mastery || 0, c.id])
+        ? courses.map(c => [c.code, c.title, c.completion || 0, c.lessons_left || 0, DASH.average_mastery || 0, c.id, !!c.earlier])
         : [];
-    STUDENT_COURSE_CODES = ME.role === 'student' ? courses.map(c => c.code) : [];
+    STUDENT_COURSE_CODES = ME.role === 'student' ? courses.filter(c => !c.earlier).map(c => c.code) : [];
     TAUGHT_COURSE_CODES = ME.role === 'instructor' ? courses.map(c => c.code) : [];
 
     TEST_DATA = {};
     TESTS = (d.tests || []).map(t => {
         TEST_DATA[t.id] = t;
-        return [t.title, t.course_code, t.kind, t.status, fmtDay(t.due_at), t.question_count, t.marks, t.submitted, t.enrolled, t.id];
+        return [t.title, t.course_code, t.kind, t.status, fmtDay(t.due_at), t.question_count, t.marks, t.submitted, t.enrolled, t.id, t.term || '', t.current_term !== false];
     });
 
     SUBMISSION_DATA = {};
