@@ -105,7 +105,9 @@ pages.assign = () => {
             return listRow(E(t.title), info, t.status === 'Closed' ? 'Closed' : 'Pending', t.status === 'Closed' ? '' : `<button class='btn p' data-st='${E(t.id)}'>${isAllChoice(t) ? 'Start quiz' : 'Start test'}</button>`);
         const score = m.status === 'Graded' && m.score !== null ? ` · ${m.score}/${m.max_score}` : '';
         return listRow(E(t.title), info + score, statusLabel(m.status), `<span style='display:flex;gap:6px'><button class='btn' data-rs='${E(m.id)}'>View result</button>${flow ? `<button class='btn p' data-open-flow='${E(flow.id)}'>View Basics</button>` : ''}</span>`);
-    }).join('') || `<p class='sub'>No assignments yet. Join a course from the Courses page.</p>`}</div>`;
+    }).join('') || (COURSES.some(c => !c[6])
+        ? `<p class='sub'>No assignments yet. When your ${typeof SCHOOL !== 'undefined' && SCHOOL ? 'teachers set' : 'instructor sets'} a quiz, test or assignment, it shows up here with its due date.</p>`
+        : `<p class='sub'>No assignments yet. ${typeof SCHOOL !== 'undefined' && SCHOOL ? `You aren't in any courses yet. Your ${UNI() ? 'courses appear once your registration is approved' : 'school adds you to your class’s courses'}.` : 'Join a course from the Courses page to see its assignments.'}</p>`)}</div>`;
 };
 
 document.addEventListener('click', e => {
