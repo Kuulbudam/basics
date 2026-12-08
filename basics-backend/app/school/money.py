@@ -120,8 +120,8 @@ def _recompute(c: Conn, invoice_id: str) -> None:
     due = max(0, total - discount)
     current = c.scalar("SELECT status FROM invoices WHERE id = ?", (invoice_id,))
     status = "void" if current == "void" else ("paid" if paid >= due and due > 0 else "part" if paid > 0 else "unpaid")
-    if due == 0 and current != "void":
-        status = "paid"
+    if due == 0 and total > 0 and current != "void":
+        status = "paid"           # fully covered by a discount or scholarship
     c.execute("UPDATE invoices SET total_kobo = ?, discount_kobo = ?, paid_kobo = ?, status = ?, updated_at = ? WHERE id = ?",
               (total, discount, paid, status, iso(), invoice_id))
 
@@ -204,6 +204,8 @@ def generate_invoices(db: Database, ctx: Ctx, term_id: str | None = None, class_
     with db.tx() as c:
         P.need(c, ctx, "fees", P.EDIT)
         term = current_term(c, org_id, term_id)
+        if not c.scalar("SELECT COUNT(*) FROM fee_items WHERE organization_id = ?", (org_id,)):
+            raise bad_request("Add the fees first (Fee items tab), then create invoices.")
         students = c.query("SELECT u.id FROM users u JOIN class_students cs ON cs.student_id = u.id "
                            "JOIN school_classes k ON k.id = cs.class_id WHERE u.organization_id = ? AND u.role = 'student' "
                            "AND u.status = 'Active'" + (" AND k.id = ?" if class_id else ""),
