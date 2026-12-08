@@ -67,6 +67,8 @@ def clean_questions(raw: list) -> list[dict]:
                 raise bad_request(f"Question {i}: marks must be numbers.")
             if marks < 0 or marks > 1000 or marks != marks:
                 raise bad_request(f"Question {i}: marks must be between 0 and 1000.")
+            if not name and marks > 0:
+                name = "Correct, complete answer"
             if name:
                 item["c"].append([name, str(int(marks) if marks == int(marks) else marks)])
 

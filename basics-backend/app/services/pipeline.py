@@ -100,6 +100,7 @@ def _process(db: Database, submission_id: str) -> None:
     pool: dict[str, object] = {}
     exploded, report, transcripts = [], [], []
     mcq_marks, only_mcq = 0.0, True
+    ai_marks = 0.0
 
     def add_unit(unit):
         key = slug(unit.concept)
@@ -107,28 +108,53 @@ def _process(db: Database, submission_id: str) -> None:
         if old is None or (old.mode != "failure" and unit.mode == "failure"):
             pool[key] = unit
 
+    # Multiple choice: marked by code, diagnosed by the engine in one call.
+    # The engine works out what each wrong option reveals (the misconception),
+    # so the remediation targets the real mistake, not "question 3".
+    choices: dict[int, dict] = {}
+    for index, q in enumerate(questions):
+        if q["t"] != "Multiple choice":
+            continue
+        choice = (answers.get(index) or {}).get("choice")
+        valid = isinstance(choice, int) and 0 <= choice < len(q["options"])
+        choices[index + 1] = {
+            "number": index + 1, "question": q["q"], "options": q["options"],
+            "right": q["options"][q["answer"]], "chosen": q["options"][choice] if valid else "(no answer)",
+            "correct": choice == q["answer"], "hint": (q.get("concept") or "").strip(),
+        }
+    wanted = [c for c in choices.values() if not c["correct"] or engine.settings.mastery_on_correct]
+    found = {}
+    if wanted:
+        try:
+            found = engine.diagnose_choices(subject=subject, items=wanted)
+        except EngineError as exc:
+            if exc.transient:
+                raise
+            logger.warning("choice diagnosis failed: %s", exc)
+
     for index, q in enumerate(questions):
         number = index + 1
 
-        # ---------------- multiple choice: graded by code, diagnosed by the engine
+        # ---------------- multiple choice
         if q["t"] == "Multiple choice":
-            choice = (answers.get(index) or {}).get("choice")
-            correct = choice == q["answer"]
+            info = choices[number]
+            correct, picked, right = info["correct"], info["chosen"], info["right"]
             if correct:
                 mcq_marks += sum(float(x[1]) for x in q["c"])
-            concept = q.get("concept") or f"Key idea of question {number}"
-            picked = q["options"][choice] if isinstance(choice, int) and 0 <= choice < len(q["options"]) else "(no answer)"
-            right = q["options"][q["answer"]]
+            d = found.get(number)
+            concept = (d.question_concept if d else "") or info["hint"] or f"Key idea of question {number}"
+            missed = (d.misconception if d else "") or concept
+            why = (d.explanation if d else "") or ""
 
             try:
                 if not correct:
                     unit = engine.build_unit(UnitRequest(
-                        concept=concept, subject=subject, mode="failure", scope=scope, context=q["q"],
+                        concept=missed, subject=subject, mode="failure", scope=scope, context=q["q"],
                         failure={"question_number": number, "student_work": picked,
-                                 "error_description": f"Chose \"{picked}\" but the correct answer is \"{right}\"."},
-                        ctx_override=f"In question {number} you chose \"{picked}\". The correct answer is \"{right}\"."))
+                                 "error_description": (f"Chose \"{picked}\" but the correct answer is \"{right}\". " + why).strip()},
+                        ctx_override=(f"In question {number} you chose \"{picked}\". The correct answer is \"{right}\". " + why).strip()))
                     add_unit(unit)
-                elif engine.settings.mastery_on_correct:
+                elif engine.settings.mastery_on_correct and d is not None:
                     add_unit(engine.build_unit(UnitRequest(
                         concept=concept, subject=subject, mode="question", scope=scope, context=q["q"],
                         ctx_override=f"Question {number} tests {concept}. You answered it correctly.")))
@@ -139,7 +165,7 @@ def _process(db: Database, submission_id: str) -> None:
 
             report.append({"number": number, "type": q["t"], "question": q["q"], "kind": "choice",
                            "correct": correct, "chosen": picked, "right": right if not correct else None,
-                           "steps": [], "failures": [] if correct else [{"name": concept, "type": "knowledge", "reason": f"Chose \"{picked}\"."}],
+                           "steps": [], "failures": [] if correct else [{"name": missed, "type": "concept", "reason": why or f"Chose \"{picked}\"."}],
                            "concept": concept})
             continue
 
@@ -186,8 +212,23 @@ def _process(db: Database, submission_id: str) -> None:
         if diagnosis.exploded_view is not None:
             exploded.append({"number": number, "question": q["q"], "map": diagnosis.exploded_view.model_dump()})
 
+        # Suggested marks against the teacher's marking guide (the teacher confirms).
+        marks = None
+        if q.get("c"):
+            answer_text = "\n".join(f"Step {st.step_number}: {st.student_work}" for st in attempt.steps)
+            if attempt.final_answer:
+                answer_text += f"\nFinal answer: {attempt.final_answer}"
+            try:
+                results = engine.mark_written(subject=subject, question=q["q"], criteria=q["c"], answer=answer_text)
+                marks = [{"met": bool(r.met), "comment": r.comment} for r in results]
+                ai_marks += sum(float(c[1]) for c, m in zip(q["c"], marks) if m["met"])
+            except EngineError as exc:
+                if exc.transient:
+                    raise
+                logger.warning("Question %s: suggested marking failed: %s", number, exc)
+
         report.append({
-            "number": number, "type": q["t"], "question": q["q"], "kind": "written",
+            "number": number, "type": q["t"], "question": q["q"], "kind": "written", "marks": marks,
             "correct": diagnosis.correct, "final_answer": attempt.final_answer,
             "first_invalid_step": diagnosis.reasoning_analysis.first_invalid_step if diagnosis.reasoning_analysis else None,
             "steps": _steps_view(attempt, diagnosis.reasoning_analysis),
@@ -223,7 +264,7 @@ def _process(db: Database, submission_id: str) -> None:
             "UPDATE submissions SET status = ?, score = ?, transcription = ?, diagnosis_json = ?, error = NULL, "
             "graded_at = ? WHERE id = ?",
             ("Graded" if auto_graded else "Ungraded", mcq_marks if auto_graded else None,
-             "\n\n".join(transcripts) or None, dumps({"questions": report, "auto_marks": mcq_marks}),
+             "\n\n".join(transcripts) or None, dumps({"questions": report, "auto_marks": mcq_marks, "suggested_marks": mcq_marks + ai_marks}),
              iso() if auto_graded else None, submission_id))
 
         if units:

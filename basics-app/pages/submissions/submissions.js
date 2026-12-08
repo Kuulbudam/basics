@@ -45,12 +45,16 @@ function loadSubmission(id) {
     });
 }
 
-// Start a fresh set of marks. Multiple-choice questions the student got right start as "Full".
+// Start a fresh set of marks. Multiple-choice questions the student got right start as "Full";
+// written answers start from the marks Basics suggested against the marking guide.
 function resetGrading(d) {
     const crit = {}, rep = ((d.diagnosis || {}).questions) || [];
     d.questions.forEach((q, i) => {
         const r = rep.find(x => x.number === i + 1);
-        (q.c || []).forEach((c, j) => { crit[i + ':' + j] = q.t === 'Multiple choice' && r && r.correct ? 1 : 0; });
+        (q.c || []).forEach((c, j) => {
+            const ai = r && r.marks && r.marks[j];
+            crit[i + ':' + j] = q.t === 'Multiple choice' ? (r && r.correct ? 1 : 0) : (ai && ai.met ? 1 : 0);
+        });
     });
     gradeState = { crit, feedback: d.feedback || '' };
 }
@@ -62,6 +66,13 @@ const gradeTotals = d => {
         earned += (+c[1] || 0) * (gradeState.crit[i + ':' + j] || 0);
     }));
     return { earned, total, fraction: total ? earned / total : 0 };
+};
+
+const reportFor = (d, i) => (((d.diagnosis || {}).questions) || []).find(x => x.number === i + 1);
+const suggested = d => (((d.diagnosis || {}).questions) || []).some(x => x.marks && x.marks.length);
+const aiNote = (d, i, j) => {
+    const r = reportFor(d, i), m = r && r.marks && r.marks[j];
+    return m && m.comment ? `<span class='sub' style='display:block;font-size:12px'>Basics: ${E(m.comment)}</span>` : '';
 };
 
 function studentResponse(d) {
@@ -93,7 +104,7 @@ pages.subm = () => {
         return pageHeader('Submission review', `${E(row[0])} · ${E(row[2])}`, nav) + `<div class='card'>${subError ? E(subError) : 'Loading…'}</div>`;
     }
     const t = gradeTotals(d), canGrade = d.status === 'Ungraded' || d.status === 'Graded';
-    return pageHeader('Submission review', `${E(d.student_name)} · ${E(d.test_title)} · ${p + 1} of ${l.length}`, nav) + `<div class='two'><div class='stack'><div class='card'><b>Student response</b><p class='sub'>${d.source === 'instructor_upload' ? 'Handwritten script, transcribed by Basics. Check it against the paper.' : 'Typed by the student.'}</p>${studentResponse(d)}${d.transcription ? `<details style='margin-top:10px'><summary class='sub'>Show the transcription</summary><pre style='white-space:pre-wrap;font-size:12px'>${E(d.transcription)}</pre></details>` : ''}</div>${diagnosisCard(d)}<div class='card'><b>Integrity</b><p class='sub'>Handwriting-similarity and AI-writing checks are not part of this version. Review the work yourself.</p></div></div><div class='stack'><div class='card'><b>Marking rubric</b>${d.status === 'failed' ? `<p class='sub'>${E(d.error || 'Processing failed.')}</p><button class='btn p' data-retry='${E(d.id)}'>Retry processing</button>` : d.status === 'processing' ? `<p class='sub'>Still processing. This page will not change until it finishes; reopen it in a moment.</p>` : d.questions.map((q, i) => `<p style='margin:10px 0 2px'><b>Question ${i + 1}</b> <span class='sub'>${E(q.t)}</span></p>${(q.c || []).map((c, j) => `<div class='li'><span>${E(c[0])} <span class='sub'>${E(c[1])}</span></span><span><button class='btn${gradeState.crit[i + ':' + j] ? ' p' : ''}' data-g='${i}:${j}:1'>Full</button> <button class='btn${gradeState.crit[i + ':' + j] ? '' : ' p'}' data-g='${i}:${j}:0'>None</button></span></div>`).join('')}`).join('')}${canGrade ? `<div class='li'><b>Calculated grade</b><span class='big'>${+t.earned.toFixed(1)} / ${t.total}</span></div><label class='fl'>Feedback<textarea class='ans' id='gfb' placeholder='Write feedback for the student'>${E(gradeState.feedback)}</textarea></label><button class='btn p' style='width:100%' data-sg>${d.status === 'Graded' ? 'Update grade' : 'Submit final grade'}</button>${d.status === 'Graded' ? `<p class='sub'>Graded: ${E(d.score_label)}</p>` : ''}` : ''}</div></div></div>`;
+    return pageHeader('Submission review', `${E(d.student_name)} · ${E(d.test_title)} · ${p + 1} of ${l.length}`, nav) + `<div class='two'><div class='stack'><div class='card'><b>Student response</b><p class='sub'>${d.source === 'instructor_upload' ? 'Handwritten script, transcribed by Basics. Check it against the paper.' : 'Typed by the student.'}</p>${studentResponse(d)}${d.transcription ? `<details style='margin-top:10px'><summary class='sub'>Show the transcription</summary><pre style='white-space:pre-wrap;font-size:12px'>${E(d.transcription)}</pre></details>` : ''}</div>${diagnosisCard(d)}<div class='card'><b>Integrity</b><p class='sub'>Handwriting-similarity and AI-writing checks are not part of this version. Review the work yourself.</p></div></div><div class='stack'><div class='card'><b>Marking guide</b>${d.status === 'Ungraded' && suggested(d) ? `<p class='sub'>Basics suggested these marks. Check each point, change any you disagree with, then submit.</p>` : ''}${d.status === 'failed' ? `<p class='sub'>${E(d.error || 'Processing failed.')}</p><button class='btn p' data-retry='${E(d.id)}'>Retry processing</button>` : d.status === 'processing' ? `<p class='sub'>Still processing. This page will not change until it finishes; reopen it in a moment.</p>` : d.questions.map((q, i) => `<p style='margin:10px 0 2px'><b>Question ${i + 1}</b> <span class='sub'>${E(q.t)}</span></p>${(q.c || []).map((c, j) => `<div class='li'><span>${E(c[0])} <span class='sub'>${E(c[1])}</span>${aiNote(d, i, j)}</span><span style='white-space:nowrap;flex:none'><button class='btn${gradeState.crit[i + ':' + j] ? ' p' : ''}' data-g='${i}:${j}:1'>Full</button> <button class='btn${gradeState.crit[i + ':' + j] ? '' : ' p'}' data-g='${i}:${j}:0'>None</button></span></div>`).join('')}`).join('')}${canGrade ? `<div class='li'><b>Calculated grade</b><span class='big'>${+t.earned.toFixed(1)} / ${t.total}</span></div><label class='fl'>Feedback<textarea class='ans' id='gfb' placeholder='Write feedback for the student'>${E(gradeState.feedback)}</textarea></label><button class='btn p' style='width:100%' data-sg>${d.status === 'Graded' ? 'Update grade' : 'Submit final grade'}</button>${d.status === 'Graded' ? `<p class='sub'>Graded: ${E(d.score_label)}</p>` : ''}` : ''}</div></div></div>`;
 };
 
 function clearSubmissionFilters() {

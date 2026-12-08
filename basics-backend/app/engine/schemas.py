@@ -278,3 +278,18 @@ class MasteryGrade(BaseModel):
     feedback: str
     misconceptions: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
+
+
+# ------------------------------------------------------------------
+# Multiple choice diagnosis: what a wrong option reveals
+# ------------------------------------------------------------------
+
+class ChoiceItem(BaseModel):
+    number: int
+    question_concept: str
+    misconception: str | None = None     # the concept the wrong choice shows is misunderstood
+    explanation: str | None = None       # what the chosen option reveals about the student's thinking
+
+
+class ChoiceDiagnosis(BaseModel):
+    items: list[ChoiceItem] = Field(default_factory=list)
