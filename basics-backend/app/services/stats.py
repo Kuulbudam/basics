@@ -32,15 +32,24 @@ def streak(dates: list[str]) -> int:
 # ---------------------------------------------------------------- learner
 
 def course_progress(c: Conn, user_id: str, course: dict) -> dict:
-    published = c.scalar(
+    """Lessons the student has marked complete out of the lessons published so far, and
+    the key concepts (Basics) of those lessons they have mastered."""
+    total = c.scalar(
         "SELECT COUNT(*) FROM notes WHERE course_id = ? AND status = 'published'", (course["id"],)) or 0
     done = c.scalar(
         "SELECT COUNT(*) FROM note_progress p JOIN notes n ON n.id = p.note_id "
         "WHERE p.user_id = ? AND p.done = 1 AND n.course_id = ? AND n.status = 'published'",
         (user_id, course["id"])) or 0
-    total = course["lessons_total"] or published
     completion = min(100, round(done / total * 100)) if total else 0
-    return {"completion": completion, "lessons_left": max(total - done, 0), "lessons_total": total}
+    concepts = c.scalar(
+        "SELECT COUNT(DISTINCT u.unit_id) FROM basics_units u JOIN notes n ON n.id = u.note_id "
+        "WHERE n.course_id = ? AND n.status = 'published'", (course["id"],)) or 0
+    mastered = c.scalar(
+        "SELECT COUNT(DISTINCT m.unit_id) FROM mastery_attempts m JOIN basics_units u ON u.unit_id = m.unit_id "
+        "JOIN notes n ON n.id = u.note_id WHERE m.user_id = ? AND m.mastered = 1 AND n.course_id = ? "
+        "AND n.status = 'published'", (user_id, course["id"])) or 0
+    return {"completion": completion, "lessons_left": max(total - done, 0), "lessons_total": total,
+            "lessons_done": done, "concepts": concepts, "concepts_mastered": mastered}
 
 
 def learner_dashboard(c: Conn, ctx: Ctx, courses: list[dict]) -> dict:
