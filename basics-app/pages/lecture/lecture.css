@@ -1118,3 +1118,10 @@ button.k {
 @keyframes achIn {
   to { opacity:1; }
 }
+
+/* Suggested videos switched off by the reader */
+.note.novids .vids { display:none !important; }
+/* Side panel: the panel button and Highlights on one line, Videos on its own line under them */
+.tl2-tools { flex-wrap:wrap; }
+.tl2-tools .hlsw[data-vsw] { flex:1 0 100%; }
+.lp.tlc .tl2-tools .hlsw[data-vsw] { flex:none; }
