@@ -132,16 +132,16 @@ function questionForm(q) {
 <label class='fl' data-qbexam${bank === 'exam' ? '' : ' hidden'}>Exam<select name='exam'>${d.exams.map(x => `<option${q && q.exam === x ? ' selected' : ''}>${x}</option>`).join('')}</select></label>
 ${fieldHtml({ key: 'subject', label: UNI() ? 'Subject or course name' : 'Subject', required: true }, q ? q.subject : '')}
 ${fieldHtml({ key: 'year', label: 'Year (e.g. 2019)' }, q ? q.year : '')}
-<label class='fl' data-qbschool${bank === 'school' ? '' : ' hidden'}>Session <span class='opt'>optional</span><input name='session' value='${E(q ? q.session : '')}' placeholder='2025/2026'></label>
-${UNI() ? `<label class='fl' data-qbschool${bank === 'school' ? '' : ' hidden'}>Course <span class='opt'>optional</span><select name='course_id'><option value=''>Any</option>${d.courses.map(c => `<option value='${c.id}'${q && q.course_id === c.id ? ' selected' : ''}>${E(c.code)} · ${E(c.title)}</option>`).join('')}</select></label>`
-        : `<label class='fl' data-qbschool${bank === 'school' ? '' : ' hidden'}>${W('Class')} <span class='opt'>optional</span><select name='class_id'><option value=''>Any</option>${d.classes.map(c => `<option value='${c.id}'${q && q.class_id === c.id ? ' selected' : ''}>${E(c.name)}</option>`).join('')}</select></label>`}
+<label class='fl' data-qbschool${bank === 'school' ? '' : ' hidden'}><span class='fl-l'>Session <span class='opt'>optional</span></span><input name='session' value='${E(q ? q.session : '')}' placeholder='2025/2026'></label>
+${UNI() ? `<label class='fl' data-qbschool${bank === 'school' ? '' : ' hidden'}><span class='fl-l'>Course <span class='opt'>optional</span></span><select name='course_id'><option value=''>Any</option>${d.courses.map(c => `<option value='${c.id}'${q && q.course_id === c.id ? ' selected' : ''}>${E(c.code)} · ${E(c.title)}</option>`).join('')}</select></label>`
+        : `<label class='fl' data-qbschool${bank === 'school' ? '' : ' hidden'}><span class='fl-l'>${W('Class')} <span class='opt'>optional</span></span><select name='class_id'><option value=''>Any</option>${d.classes.map(c => `<option value='${c.id}'${q && q.class_id === c.id ? ' selected' : ''}>${E(c.name)}</option>`).join('')}</select></label>`}
 <label class='fl'>Type<select name='kind' data-qbkind><option value='mcq'${kind === 'mcq' ? ' selected' : ''}>Objective (options)</option><option value='theory'${kind === 'theory' ? ' selected' : ''}>Theory</option></select></label>
 ${fieldHtml({ key: 'marks', label: 'Marks', type: 'number' }, q ? q.marks : 1)}</div>
 <label class='fl fw'>Question<textarea class='ans' name='body' required>${E(q ? q.body : '')}</textarea></label>
-<div data-qbmcq${kind === 'mcq' ? '' : ' hidden'}><div class='sgrid'>${[0, 1, 2, 3, 4].map(k => `<label class='fl'>Option ${'ABCDE'[k]}${k > 1 ? " <span class='opt'>optional</span>" : ''}<input name='opt${k}' value='${E(opts[k] || '')}'></label>`).join('')}
+<div data-qbmcq${kind === 'mcq' ? '' : ' hidden'}><div class='sgrid'>${[0, 1, 2, 3, 4].map(k => `<label class='fl'><span class='fl-l'>Option ${'ABCDE'[k]}${k > 1 ? " <span class='opt'>optional</span></span>" : ''}<input name='opt${k}' value='${E(opts[k] || '')}'></label>`).join('')}
 <label class='fl'>Correct option<select name='answer_mcq'>${'ABCDE'.split('').map((l, k) => `<option value='${k}'${q && q.kind === 'mcq' && +q.answer === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div></div>
-<label class='fl fw' data-qbtheory${kind === 'theory' ? '' : ' hidden'}>Model answer <span class='opt'>optional, shown after practice</span><textarea class='ans' name='answer_theory'>${E(q && q.kind === 'theory' ? q.answer : '')}</textarea></label>
-<label class='fl fw'>Explanation <span class='opt'>optional, shown after practice</span><textarea class='ans' name='explanation'>${E(q ? q.explanation : '')}</textarea></label>
+<label class='fl fw' data-qbtheory${kind === 'theory' ? '' : ' hidden'}><span class='fl-l'>Model answer <span class='opt'>optional, shown after practice</span></span><textarea class='ans' name='answer_theory'>${E(q && q.kind === 'theory' ? q.answer : '')}</textarea></label>
+<label class='fl fw'><span class='fl-l'>Explanation <span class='opt'>optional, shown after practice</span></span><textarea class='ans' name='explanation'>${E(q ? q.explanation : '')}</textarea></label>
 <div class='sform-foot'><button class='btn p' type='submit'>Save question</button>${q ? `<button class='btn danger' type='button' data-qbdel='${q.id}'>Delete</button>` : ''}</div></form>`;
 }
 

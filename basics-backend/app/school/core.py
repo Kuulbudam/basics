@@ -657,6 +657,7 @@ def create_student(db: Database, ctx: Ctx, data: dict) -> dict:
     """Add a student the school way: a department and level at a university (placed in the
     level group), a class at a secondary school. The temporary password is shown once and emailed."""
     org_id = org_of(ctx)
+    _parent_info(data)
     with db.tx() as c:
         P.need(c, ctx, "students", P.EDIT)
         student_id, email, password = _new_student(c, ctx, org_id, data)
@@ -664,7 +665,31 @@ def create_student(db: Database, ctx: Ctx, data: dict) -> dict:
         school = c.scalar("SELECT name FROM organizations WHERE id = ?", (org_id,))
     emailed = _invite(email, text(data.get("name"), 120), password, school, "student")
     return {"id": student_id, "name": text(data.get("name"), 120), "email": email,
-            "temporary_password": password, "emailed": emailed}
+            "temporary_password": password, "emailed": emailed, **_parent_for(db, ctx, student_id, data)}
+
+
+def _parent_info(data: dict) -> dict | None:
+    """The optional parent typed in with a new student (form or CSV), checked before anything is saved."""
+    pemail = (data.get("parent_email") or "").strip()
+    pname = text(data.get("parent_name"), 120)
+    if not (pemail or pname):
+        return None
+    if not (pemail and pname):
+        raise bad_request("Give the parent's name and email, or leave both empty.")
+    return {"name": pname, "email": email_of(pemail), "phone": text(data.get("parent_phone"), 30),
+            "relation": text(data.get("relation") or data.get("parent_relation") or "Parent", 30)}
+
+
+def _parent_for(db: Database, ctx: Ctx, student_id: str, data: dict) -> dict:
+    info = _parent_info(data)
+    if not info:
+        return {}
+    try:
+        r = create_parent(db, ctx, {**info, "children": [student_id]})
+    except AppError as exc:
+        return {"parent_error": exc.detail}
+    return {"parent": {"name": info["name"], "email": info["email"], "created": r["created"], "emailed": r["emailed"],
+                       "temporary_password": r["temporary_password"]}}
 
 
 def import_school_students(db: Database, ctx: Ctx, rows: list[dict]) -> dict:
@@ -677,13 +702,15 @@ def import_school_students(db: Database, ctx: Ctx, rows: list[dict]) -> dict:
         classes = {r["name"].lower(): r["id"] for r in c.query("SELECT id, name FROM school_classes WHERE organization_id = ?", (org_id,))}
         school = c.scalar("SELECT name FROM organizations WHERE id = ?", (org_id,))
     for row in rows[:2000]:
-        data = {k: (row.get(k) or "").strip() for k in ("name", "email", "department", "level", "matric", "class")}
+        data = {k: (row.get(k) or "").strip() for k in ("name", "email", "department", "level", "matric", "class",
+                                                          "parent_name", "parent_email", "parent_phone", "relation")}
         if data["class"]:
             data["class_id"] = classes.get(data["class"].lower())
             if not data["class_id"]:
                 skipped.append({"name": data["name"] or data["email"], "problem": f"no class called {data['class']}"})
                 continue
         try:
+            _parent_info(data)
             with db.tx() as c:
                 student_id, email, password = _new_student(c, ctx, org_id, data)
                 audit(c, org_id, ctx.user_id, "student_created", email + " (import)")
@@ -691,7 +718,8 @@ def import_school_students(db: Database, ctx: Ctx, rows: list[dict]) -> dict:
             skipped.append({"name": data["name"] or data["email"], "problem": exc.detail})
             continue
         emailed = _invite(email, data["name"], password, school, "student")
-        created.append({"id": student_id, "name": data["name"], "email": email, "temporary_password": password, "emailed": emailed})
+        created.append({"id": student_id, "name": data["name"], "email": email, "temporary_password": password, "emailed": emailed,
+                        **_parent_for(db, ctx, student_id, data)})
     return {"created": created, "skipped": skipped}
 
 

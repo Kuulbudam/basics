@@ -61,15 +61,32 @@ function newStudentForm() {
 <form class='sform' data-stsave><div class='sgrid'>${fieldHtml({ key: 'name', label: 'Full name', required: true })}${fieldHtml({ key: 'email', label: 'Email', required: true })}
 ${uni ? `<label class='fl'>Department<select name='department' required><option value=''>Choose…</option>${(dir.departments || []).map(d => `<option>${E(d.name)}</option>`).join('')}</select></label>
 ${fieldHtml({ key: 'level', label: 'Level', type: 'select', options: ['100', '200', '300', '400', '500', '600', '700', '800'], required: true }, '100')}`
-        : `<label class='fl'>${W('Class')} <span class='opt'>optional</span><select name='class_id'><option value=''>None yet</option>${(dir.classes || []).map(c => `<option value='${c.id}'>${E(c.name)}</option>`).join('')}</select></label>`}
+        : (dir.classes || []).length ? `<label class='fl'><span class='fl-l'>${W('Class')} <span class='opt'>optional</span></span><select name='class_id'><option value=''>Not in a ${W('class')} yet</option>${dir.classes.map(c => `<option value='${c.id}'>${E(c.name)}</option>`).join('')}</select></label>`
+            : `<div class='fl'><span class='fl-l'>${W('Class')}</span><p class='sub' style='margin:0'>No ${W('class')}es yet. <button type='button' class='slink' data-gotoclasses>Create one first</button>, or add the student now and put them in a ${W('class')} later.</p></div>`}
 ${fieldHtml({ key: 'matric', label: `${uni ? 'Matric' : 'Admission'} number (leave empty to number automatically)` })}</div>
 ${uni && !(dir.departments || []).length ? `<p class='sub'>Add departments on the Course catalogue page first.</p>` : ''}
-<div class='sform-foot'><button class='btn p' type='submit'>Create student account</button></div></form>`;
+<h3 class='sfh'>${W('Parent')} <span class='opt'>optional</span></h3><p class='sub' style='margin:0 0 10px'>${UNI() ? 'A parent or sponsor' : 'A parent or guardian'} who should pay fees and see results. If the email already has a ${W('parent')} account, this student is added to it.</p>
+<div class='sgrid'>${(fieldHtml({ key: 'parent_name', label: 'Name' }) + fieldHtml({ key: 'parent_email', label: 'Email' }) + fieldHtml({ key: 'parent_phone', label: 'Phone' })
+        + fieldHtml({ key: 'relation', label: 'Relation', type: 'select', options: ['Mother', 'Father', 'Guardian', 'Sponsor'] }, 'Mother')).replace(/ <span class='opt'>optional<\/span>/g, '')}</div>
+<div class='sform-foot'><button class='btn p' type='submit'>Create account</button></div></form>`;
 }
 
-const importStudentsForm = () => `<h2>Import students</h2><p class='sub'>A CSV with a header row. Columns: <b>name</b>, <b>email</b>, ${UNI() ? '<b>department</b>, <b>level</b>' : '<b>class</b> (optional, must match a class name)'}, and <b>matric</b> (optional). Each student is emailed a temporary password.</p>
+const importStudentsForm = () => `<h2>Import students</h2><p class='sub'>A CSV with a header row. Columns: <b>name</b>, <b>email</b>, ${UNI() ? '<b>department</b>, <b>level</b>' : '<b>class</b> (optional, must match a class name)'}, and <b>matric</b> (optional). To add a ${W('parent')} too: <b>parent_name</b>, <b>parent_email</b>, <b>parent_phone</b>, <b>relation</b>. Everyone is emailed a temporary password.</p>
 <form class='sform' data-stimport><input type='file' accept='.csv,text/csv' data-stfile><textarea class='ans' name='csv' rows='8' placeholder='${UNI() ? 'name,email,department,level\nAda Obi,ada@example.com,Computer Science,100' : 'name,email,class\nAda Obi,ada@example.com,JSS 1A'}'></textarea>
 <div class='sform-foot'><button class='btn p' type='submit'>Import</button></div></form>`;
+
+// After adding a student (and maybe a parent): passwords to pass on when email isn't working.
+function accountsCreated(list, problem) {
+    const handOver = list.filter(a => a.temporary_password && !a.emailed);
+    if (!handOver.length && !problem) {
+        closeModal();
+        const p = list.find(a => a.who !== 'Student');
+        return toast(`${list[0].name} added${p ? (p.linked ? ` and linked to ${p.name}'s existing account` : ` with ${p.name}`) : ''}. ${handOver.length ? '' : 'Sign-in details have been emailed.'}`);
+    }
+    openModal(`<h2>Account${list.length > 1 ? 's' : ''} created</h2>${problem ? `<p class='ureg-bad card'>The student was added, but the ${W('parent')} wasn't: ${E(problem)} Add them with “Add ${W('parent')}”.</p>` : ''}
+${handOver.length ? `<p>Email isn't working, so share these temporary passwords yourself. They choose a new one when they first sign in. This is shown only once.</p><div class='stud-skip'>${handOver.map(a => `<div class='sline'><span><b>${E(a.who)}</b> · ${E(a.name)} <span class='sub'>${E(a.email)}</span></span><code>${E(a.temporary_password)}</code></div>`).join('')}</div>` : `<p class='sub'>Sign-in details have been emailed.</p>`}
+<div class='sform-foot'><button class='btn p' data-mclose>Done</button></div>`, true);
+}
 
 function exportStudents() {
     const s = SC.students || [], uni = UNI();
@@ -93,7 +110,7 @@ ${fieldHtml({ key: 'programme', label: 'Programme (if different from the departm
 ${fieldHtml({ key: 'entry_mode', label: 'Mode of entry', type: 'select', options: ['UTME', 'Direct Entry', 'Transfer', 'Pre-degree', 'Postgraduate'] }, x.entry_mode)}
 ${fieldHtml({ key: 'entry_session', label: 'Year of entry (session)' }, x.entry_session)}
 ${fieldHtml({ key: 'academic_status', label: 'Academic status', type: 'select', options: ['Active', 'Probation', 'Suspended studies', 'Deferred', 'Withdrawn', 'Rusticated', 'Graduated'], required: true }, x.academic_status)}
-<label class='fl'>Level adviser <span class='opt'>optional</span><select name='adviser_id'><option value=''>None</option>${(dir.staff || []).map(s => `<option value='${s.id}'${s.id === x.adviser_id ? ' selected' : ''}>${E(s.name)}</option>`).join('')}</select></label></div>
+<label class='fl'><span class='fl-l'>Level adviser <span class='opt'>optional</span></span><select name='adviser_id'><option value=''>None</option>${(dir.staff || []).map(s => `<option value='${s.id}'${s.id === x.adviser_id ? ' selected' : ''}>${E(s.name)}</option>`).join('')}</select></label></div>
 <div class='sform-foot'><button class='btn p' type='submit'>Save</button></div></form>`;
 }
 
@@ -150,8 +167,8 @@ document.addEventListener('click', async e => {
         openModal(classForm(x ? (SC.classes || []).find(k => k.id === x.dataset.kopen) : null), true);
         return;
     }
-    if (t.closest('[data-tnew]') || (x = t.closest('[data-topen]'))) {
-        openModal(termForm(x ? (SC.terms || []).find(k => k.id === x.dataset.topen) : null));
+    if (t.closest('[data-termnew]') || (x = t.closest('[data-termopen]'))) {
+        openModal(termForm(x ? (SC.terms || []).find(k => k.id === x.dataset.termopen) : null));
         return;
     }
     if (x = t.closest('[data-stopen]')) {
@@ -160,6 +177,7 @@ document.addEventListener('click', async e => {
         if (st) openModal(studentPanel(st), true);
         return;
     }
+    if (t.closest('[data-gotoclasses]')) { closeModal(); TAB.stud = 'classes'; redrawSchool('sstud'); return; }
     if (t.closest('[data-stnew]')) { await needDir(); openModal(newStudentForm(), true); return; }
     if (t.closest('[data-simp]')) { openModal(importStudentsForm(), true); return; }
     if (t.closest('[data-sexp]')) { exportStudents(); return; }
@@ -224,13 +242,15 @@ document.addEventListener('submit', async e => {
     } else if (f = e.target.closest('[data-stsave]')) {
         e.preventDefault();
         const r = await attempt(() => api.post('/api/school/students', formValues(f)));
-        if (r) { closeModal(); shownPassword(r, r.name); drop('students', 'classes', 'dir'); redrawSchool('sstud'); }
+        if (!r) return;
+        drop('students', 'classes', 'dir'); redrawSchool('sstud');
+        accountsCreated([{ ...r, who: 'Student' }, ...(r.parent ? [{ ...r.parent, who: W('Parent'), linked: !r.parent.created }] : [])], r.parent_error);
     } else if (f = e.target.closest('[data-stimport]')) {
         e.preventDefault();
         const r = await attempt(() => api.post('/api/school/students/import', { csv: formValues(f).csv }));
         if (!r) return;
         drop('students', 'classes', 'dir'); redrawSchool('sstud');
-        const notEmailed = r.created.filter(c => !c.emailed);
+        const notEmailed = r.created.flatMap(c => [c, ...(c.parent && c.parent.created ? [{ ...c.parent, name: c.parent.name + ' (' + W('parent') + ')' }] : [])]).filter(c => c.temporary_password && !c.emailed);
         openModal(`<h2>${plural(r.created.length, 'student')} added</h2>${r.skipped.length ? `<p class='sub'>${plural(r.skipped.length, 'row')} skipped:</p><div class='stud-skip'>${r.skipped.slice(0, 30).map(x => `<div class='sline'><span>${E(x.name || '(no name)')}</span><span class='sub'>${E(x.problem)}</span></div>`).join('')}</div>` : ''}
 ${notEmailed.length ? `<p>Email isn't working, so share these temporary passwords yourself. They choose a new one at first sign-in. This list is shown only once.</p><div class='stud-skip'>${notEmailed.map(c => `<div class='sline'><span>${E(c.name)} <span class='sub'>${E(c.email)}</span></span><code>${E(c.temporary_password)}</code></div>`).join('')}</div>` : r.created.length ? `<p class='sub'>Each student has been emailed their sign-in details.</p>` : ''}
 <div class='sform-foot'><button class='btn p' data-mclose>Done</button></div>`, true);
