@@ -254,3 +254,16 @@ def test_secondary_courses_follow_the_class_and_earlier_ones_stay_readable():
     assert mine() == {"MTH-S1": False}                                                     # a new stage: junior courses go
     assert CO.stage_of("", "JSS 3B") == "junior" and CO.stage_of("", "SSS 2") == "senior" and CO.stage_of("", "Primary 4") == "primary"
     assert m2 and m3
+
+
+def test_course_progress_counts_published_lessons_and_mastered_concepts():
+    from app.services import stats
+    db = fresh()
+    s = make_school(db, "Kings College", "kc4")
+    course = db.one("SELECT c.* FROM courses c JOIN enrollments e ON e.course_id = c.id WHERE e.user_id = ?", (s["ann"].user_id,))
+    db.execute("UPDATE courses SET lessons_total = 20 WHERE id = ?", (course["id"],))   # the old "planned" number is ignored
+    with db.reader() as c:
+        p = stats.course_progress(c, s["ann"].user_id, course)
+    published = db.scalar("SELECT COUNT(*) FROM notes WHERE course_id = ? AND status = 'published'", (course["id"],))
+    assert p["lessons_total"] == published and p["lessons_left"] == published - p["lessons_done"]
+    assert {"concepts", "concepts_mastered"} <= set(p)

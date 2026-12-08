@@ -46,7 +46,7 @@ function hydrate(d) {
         s: c.schedule, join: c.join_code, students: c.students, k: c.class_id || '', kn: c.class_name || ''
     }));
     COURSES = ME.role === 'student'
-        ? courses.map(c => [c.code, c.title, c.completion || 0, c.lessons_left || 0, DASH.average_mastery || 0, c.id, !!c.earlier])
+        ? courses.map(c => [c.code, c.title, c.completion || 0, c.lessons_left || 0, DASH.average_mastery || 0, c.id, !!c.earlier, c.lessons_done || 0, c.lessons_total || 0, c.concepts || 0, c.concepts_mastered || 0])
         : [];
     STUDENT_COURSE_CODES = ME.role === 'student' ? courses.filter(c => !c.earlier).map(c => c.code) : [];
     TAUGHT_COURSE_CODES = ME.role === 'instructor' ? courses.map(c => c.code) : [];
