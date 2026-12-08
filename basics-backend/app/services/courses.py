@@ -36,6 +36,8 @@ def _serialize(rows: list[dict], schedule: dict, extra: dict | None = None) -> l
             "status": r["status"],
             "schedule": schedule.get(r["id"], []),
             "students": r.get("students", 0),
+            "class_id": r.get("school_class_id"),
+            "class_name": r.get("class_name") or "",
         }
         if extra and r["id"] in extra:
             item.update(extra[r["id"]])
@@ -44,9 +46,9 @@ def _serialize(rows: list[dict], schedule: dict, extra: dict | None = None) -> l
 
 
 _BASE = (
-    "SELECT c.*, u.name AS instructor_name, "
+    "SELECT c.*, u.name AS instructor_name, k.name AS class_name, "
     "(SELECT COUNT(*) FROM enrollments e WHERE e.course_id = c.id) AS students "
-    "FROM courses c LEFT JOIN users u ON u.id = c.instructor_id "
+    "FROM courses c LEFT JOIN users u ON u.id = c.instructor_id LEFT JOIN school_classes k ON k.id = c.school_class_id "
 )
 
 
@@ -120,6 +122,7 @@ def save_course(
     instructor_name: str | None = None,
     lessons_total: int = 0,
     schedule: list | None = None,
+    class_id: str | None = None,
 ) -> dict:
     require_role(ctx, "admin")
     org_id = require_school(ctx)
@@ -131,6 +134,9 @@ def save_course(
 
     with db.tx() as c:
         instructor = _resolve_instructor(c, org_id, instructor_id, instructor_name)
+        class_id = class_id or None
+        if class_id and not c.one("SELECT id FROM school_classes WHERE id = ? AND organization_id = ?", (class_id, org_id)):
+            raise bad_request("That class does not exist.")
         clash = c.one(
             "SELECT id FROM courses WHERE organization_id = ? AND code = ?", (org_id, code)
         )
@@ -141,18 +147,18 @@ def save_course(
             course_id = new_id()
             c.execute(
                 "INSERT INTO courses (id, organization_id, code, title, instructor_id, "
-                "lessons_total, join_code, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                "lessons_total, join_code, school_class_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (course_id, org_id, code, title, instructor, max(0, int(lessons_total or 0)),
-                 _unique_join_code(c, code), iso()),
+                 _unique_join_code(c, code), class_id, iso()),
             )
         else:
             get_course(c, ctx, course_id)
             if clash and clash["id"] != course_id:
                 raise conflict("A course with that code already exists.")
             c.execute(
-                "UPDATE courses SET code = ?, title = ?, instructor_id = ?, lessons_total = ? "
+                "UPDATE courses SET code = ?, title = ?, instructor_id = ?, lessons_total = ?, school_class_id = ? "
                 "WHERE id = ? AND organization_id = ?",
-                (code, title, instructor, max(0, int(lessons_total or 0)), course_id, org_id),
+                (code, title, instructor, max(0, int(lessons_total or 0)), class_id, course_id, org_id),
             )
             c.execute("DELETE FROM course_schedule WHERE course_id = ?", (course_id,))
 
@@ -162,9 +168,23 @@ def save_course(
                 "VALUES (?, ?, ?, ?, ?)",
                 (new_id(), course_id, day, start, room),
             )
+        if class_id:
+            enrol_class(c, class_id)
         audit(c, org_id, ctx.user_id, "course_saved", code)
 
     return next(x for x in list_courses(db, ctx) if x["id"] == course_id)
+
+
+def enrol_class(c, class_id: str, student_id: str | None = None) -> None:
+    """Enrol a class's students (or one new member) in every course taught to that class."""
+    sql = ("INSERT INTO enrollments (course_id, user_id, created_at) "
+           "SELECT co.id, cs.student_id, ? FROM courses co JOIN class_students cs ON cs.class_id = co.school_class_id "
+           "WHERE co.school_class_id = ?")
+    params: list = [iso(), class_id]
+    if student_id:
+        sql += " AND cs.student_id = ?"
+        params.append(student_id)
+    c.execute(sql + " ON CONFLICT (course_id, user_id) DO NOTHING", tuple(params))
 
 
 def _unique_join_code(c, code: str) -> str:

@@ -216,3 +216,4 @@
 .sgrid > .fl { align-content:end; }
 .sform .fl > input:not([type=checkbox]):not([type=radio]):not([type=file]), .sform .fl > select, .sform .fl > .dp-btn { height:46px; box-sizing:border-box; }
 .fl-l { line-height:20px; }
+.sform .fl .dd-t { height:46px; min-height:46px; }

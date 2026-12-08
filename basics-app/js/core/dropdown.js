@@ -17,7 +17,10 @@ let openSelect = null, activeOption = 0;
 
 const selectLabel = s => {
     const l = s.closest('label');
-    return s.getAttribute('aria-label') || (l ? [...l.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim() : '') || 'Options';
+    const named = l && l.querySelector('.fl-l');
+    const text = named ? [...named.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim()
+        : l ? [...l.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim() : '';
+    return s.getAttribute('aria-label') || text || 'Options';
 };
 
 const triggerHtml = s => {

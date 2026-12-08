@@ -43,7 +43,7 @@ function hydrate(d) {
     const courses = d.courses || [];
     SCHOOL_COURSES = courses.map(c => ({
         id: c.id, c: c.code, t: c.title, l: c.instructor, iid: c.instructor_id, n: c.lessons_total,
-        s: c.schedule, join: c.join_code, students: c.students
+        s: c.schedule, join: c.join_code, students: c.students, k: c.class_id || '', kn: c.class_name || ''
     }));
     COURSES = ME.role === 'student'
         ? courses.map(c => [c.code, c.title, c.completion || 0, c.lessons_left || 0, DASH.average_mastery || 0, c.id])
