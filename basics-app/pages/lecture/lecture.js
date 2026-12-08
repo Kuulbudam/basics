@@ -133,16 +133,21 @@ function noteArticle(note) {
 }
 
 // ---------------------------------------------------------------- modules in the side panel
+// The lesson's module list in the side panel can be folded away; the choice is remembered.
+let modulesOpen = (() => { try { return localStorage.getItem('basics.modules') !== 'closed'; } catch (e) { return true; } })();
+
 const modulesHtml = note => {
     const mods = noteModules(note);
     if (mods.length < 2)
         return '';
-    return `<div class='sec'>${note.timeline.length ? 'IN THIS LESSON' : 'MODULES'}</div><div class='mods'>${mods.map((m, i) => `<button class='mrow${i ? '' : ' on'}' data-mod='${i}'><span class='mn'>${String(i + 1).padStart(2, '0')}</span><span class='mt'>${E(m.title)}<small>${Math.max(1, Math.round(m.text.split(/\s+/).length / 200))} min</small></span></button>`).join('')}</div>`;
+    return `<button class='sec sec-tog' data-modtog aria-expanded='${modulesOpen}' aria-controls='mods-list'><span>${note.timeline.length ? 'IN THIS LESSON' : 'MODULES'} <span class='sec-n'>${mods.length}</span></span>${icon('chev', 14)}</button><div class='mods' id='mods-list'${modulesOpen ? '' : ' hidden'}>${mods.map((m, i) => `<button class='mrow${i ? '' : ' on'}' data-mod='${i}'><span class='mn'>${String(i + 1).padStart(2, '0')}</span><span class='mt'>${E(m.title)}<small>${Math.max(1, Math.round(m.text.split(/\s+/).length / 200))} min</small></span></button>`).join('')}</div>`;
 };
 
 // ---------------------------------------------------------------- suggested videos per module
 const VIDEO_DATA = {};
 let videosOff = false, videoWatch = null;
+// The reader's own choice to show suggested videos, remembered in this browser.
+let videosWanted = (() => { try { return localStorage.getItem('basics.videos') !== 'off'; } catch (e) { return true; } })();
 
 const videoRow = r => !r || !r.videos || !r.videos.length ? '' : `<div class='vids-h'><b>Watch</b><span class='sub'>Videos for this module</span></div><div class='vrow'>${r.videos.map(v => `<button class='vcard' data-yt='${E(v.id)}' data-ytt='${E(v.title)}'><span class='vth'><img src='${E(v.thumb)}' alt='' loading='lazy'><i>${icon('play', 16)}</i></span><b>${E(v.title)}</b><span class='sub'>${E(v.channel)}</span></button>`).join('')}</div>`;
 
@@ -167,10 +172,10 @@ function fillVideos(el) {
 function watchVideos() {
     if (videoWatch)
         videoWatch.disconnect();
-    if (videosOff || !('IntersectionObserver' in window))
+    if (videosOff || !videosWanted || !('IntersectionObserver' in window))
         return;
     videoWatch = new IntersectionObserver(entries => entries.forEach(en => {
-        if (en.isIntersecting && !videosOff) {
+        if (en.isIntersecting && !videosOff && videosWanted) {
             videoWatch.unobserve(en.target);
             fillVideos(en.target);
         }
@@ -216,7 +221,9 @@ const timelineHtml = note => {
 
 const highlightSwitch = (cls = '') => `<button class='hlsw${cls}' data-hl aria-pressed='${highlightsOn}' title='${highlightsOn ? 'Hide' : 'Show'} highlights'>${icon('marker', 18)}<span class='lb'>Highlights</span><span class='sw2' aria-hidden='true'><i></i></span></button>`;
 
-const panelTools = () => `<div class='tl2-tools'><button class='tl2-btn' data-tlc aria-expanded='${!lessonPanelClosed}' aria-label='${lessonPanelClosed ? 'Show' : 'Hide'} the side panel' title='${lessonPanelClosed ? 'Show' : 'Hide'} panel'>${icon('panel', 18)}</button>${highlightSwitch()}</div>`;
+const videoSwitch = (cls = '') => `<button class='hlsw${cls}' data-vsw aria-pressed='${videosWanted}' title='${videosWanted ? 'Hide' : 'Show'} suggested videos'>${icon('play', 18)}<span class='lb'>Videos</span><span class='sw2' aria-hidden='true'><i></i></span></button>`;
+
+const panelTools = () => `<div class='tl2-tools'><button class='tl2-btn' data-tlc aria-expanded='${!lessonPanelClosed}' aria-label='${lessonPanelClosed ? 'Show' : 'Hide'} the side panel' title='${lessonPanelClosed ? 'Show' : 'Hide'} panel'>${icon('panel', 18)}</button>${highlightSwitch()}${videoSwitch()}</div>`;
 
 // A note read by an older version of the engine: no AI modules, and a long note
 // only has highlights at its start. The owner can have it read again.
@@ -239,7 +246,7 @@ const lessonSidebar = note => {
 function lessonArticle(note) {
     const concepts = note.concepts, parts = concepts.filter(c => !c.is_anchor), diagram = note.meta && note.meta.diagram === 'skull';
     const spots = diagram ? SKULL_HOTSPOTS.map(h => [h, concepts.find(c => c.name.toLowerCase() === h[0].toLowerCase())]).filter(x => x[1]) : [];
-    return `${partialNotice(note)}<article class='note${highlightsOn ? '' : ' plain'}' id='note'>${noteArticle(note)}
+    return `${partialNotice(note)}<article class='note${highlightsOn ? '' : ' plain'}${videosWanted ? '' : ' novids'}' id='note'>${noteArticle(note)}
 ${spots.length ? `<div class='card' style='margin:22px 0'><b>Explore the diagram</b><div class='sub'>Tap a glowing point to open its Basics.</div><div class='fig'>${SKULL_SVG}${spots.map(([h, c]) => `<button class='hot' data-hot='${E(c.id)}' aria-label='Open Basics: ${E(c.name)}' style='left:${h[1]}%;top:${h[2]}%'></button>`).join('')}</div><div class='chips' style='justify-content:center;margin-top:14px'>${concepts.map(c => `<button data-hot='${E(c.id)}'>${E(c.name)}</button>`).join('')}</div></div>` : ''}
 ${parts.length ? `<h3>The parts at a glance</h3><div class='grid' style='grid-template-columns:repeat(auto-fit,minmax(200px,1fr))'>${parts.map(c => `<div class='card'><b>${E(c.name)}</b><p class='sub' style='font-size:13.5px;line-height:1.6'>${E(c.summary)}</p><button class='btn' data-hot='${E(c.id)}'>Open Basics</button></div>`).join('')}</div>` : ''}
 ${note.map ? `<div style='margin-top:22px'>${mapView(note.map, 'How this lesson fits together')}</div>` : ''}
@@ -265,7 +272,7 @@ pages.lecture = () => {
     setTimeout(watchVideos);           // after the router puts this page on screen
     const words = String(note.body).split(/\s+/).length, i = note.timeline.findIndex(x => x.current), prev = note.timeline[i - 1], next = note.timeline[i + 1];
     const comments = note.kind === 'lesson' && ME.role !== 'rogue';
-    return `<div class='lp${lessonPanelClosed ? ' tlc' : ''}'><aside class='tl2' aria-label='Lesson panel'>${panelTools()}<div class='tl2-body'>${timelineHtml(note)}</div></aside><div><div class='rp' id='rp'><i></i></div><div class='crumb'><button class='acc2' style='width:auto;margin:0;display:inline' data-lessons>Lessons</button> › ${note.course_code ? E(note.course_code) + ' › ' : ''}<b>${E(note.title)}</b></div><div class='lh' style='margin-top:12px'><span class='eb'>${E((note.module || (note.kind === 'personal' ? 'MY NOTE' : 'LESSON')).toUpperCase())}</span><h1>${E(note.title)}</h1><p class='sub' style='max-width:520px;margin:0'>${E((note.meta && note.meta.summary) || String(note.body).split(/(?<=[.!?])\s/).find(x => x.trim().length > 24) || '')}</p><p class='sub' style='margin:12px 0 0;font-size:13.5px'>${Math.max(1, Math.round(words / 200))} min read · ${note.concepts.length} key concepts</p>${highlightSwitch(' hl-m')}</div><div class='lc'><div>${lessonArticle(note)}<div class='nav' style='max-width:none'>${prev ? `<button class='btn' data-note='${E(prev.id)}'>${icon('left', 16)} Previous: ${E(prev.title)}</button>` : `<span></span>`}${ME.role === 'student' || ME.role === 'rogue' ? `<button class='cta' data-lc>${note.lesson_done ? 'Completed' + (next ? ' · Next lesson' : '') : 'Mark as complete' + (next ? ' and next lesson' : '')} ${icon('right', 16)}</button>` : ''}</div>${comments ? `<h3 style='margin:34px 0 6px;font-size:20px'>Lesson discussion (<span id='cmn'>${note.comments.length}</span>)</h3><textarea class='ans' id='cmt' aria-label='Add a comment' placeholder='Ask a question or share what clicked for you'></textarea><div style='margin-top:10px'><button class='btn p' data-cp>Post comment</button></div><div id='cm'>${commentsHtml(note)}</div>` : ''}</div>${lessonSidebar(note)}</div></div></div>`;
+    return `<div class='lp${lessonPanelClosed ? ' tlc' : ''}'><aside class='tl2' aria-label='Lesson panel'>${panelTools()}<div class='tl2-body'>${timelineHtml(note)}</div></aside><div><div class='rp' id='rp'><i></i></div><div class='crumb'><button class='acc2' style='width:auto;margin:0;display:inline' data-lessons>Lessons</button> › ${note.course_code ? E(note.course_code) + ' › ' : ''}<b>${E(note.title)}</b></div><div class='lh' style='margin-top:12px'><span class='eb'>${E((note.module || (note.kind === 'personal' ? 'MY NOTE' : 'LESSON')).toUpperCase())}</span><h1>${E(note.title)}</h1><p class='sub' style='max-width:520px;margin:0'>${E((note.meta && note.meta.summary) || String(note.body).split(/(?<=[.!?])\s/).find(x => x.trim().length > 24) || '')}</p><p class='sub' style='margin:12px 0 0;font-size:13.5px'>${Math.max(1, Math.round(words / 200))} min read · ${note.concepts.length} key concepts</p>${highlightSwitch(' hl-m')} ${videoSwitch(' hl-m')}</div><div class='lc'><div>${lessonArticle(note)}<div class='nav' style='max-width:none'>${prev ? `<button class='btn' data-note='${E(prev.id)}'>${icon('left', 16)} Previous: ${E(prev.title)}</button>` : `<span></span>`}${ME.role === 'student' || ME.role === 'rogue' ? `<button class='cta' data-lc>${note.lesson_done ? 'Completed' + (next ? ' · Next lesson' : '') : 'Mark as complete' + (next ? ' and next lesson' : '')} ${icon('right', 16)}</button>` : ''}</div>${comments ? `<h3 style='margin:34px 0 6px;font-size:20px'>Lesson discussion (<span id='cmn'>${note.comments.length}</span>)</h3><textarea class='ans' id='cmt' aria-label='Add a comment' placeholder='Ask a question or share what clicked for you'></textarea><div style='margin-top:10px'><button class='btn p' data-cp>Post comment</button></div><div id='cm'>${commentsHtml(note)}</div>` : ''}</div>${lessonSidebar(note)}</div></div></div>`;
 };
 
 addEventListener('scroll', () => {
@@ -339,6 +346,26 @@ document.addEventListener('click', async e => {
             b.setAttribute('aria-pressed', highlightsOn);
             b.title = (highlightsOn ? 'Hide' : 'Show') + ' highlights';
         });
+        return;
+    }
+    if (t.closest('[data-modtog]')) {
+        modulesOpen = !modulesOpen;
+        try { localStorage.setItem('basics.modules', modulesOpen ? 'open' : 'closed'); } catch (e) { /* not kept */ }
+        document.querySelectorAll('#v-lecture [data-modtog]').forEach(b => b.setAttribute('aria-expanded', modulesOpen));
+        document.querySelectorAll('#v-lecture .mods').forEach(m => { m.hidden = !modulesOpen; });
+        return;
+    }
+    if (t.closest('[data-vsw]')) {
+        videosWanted = !videosWanted;
+        try { localStorage.setItem('basics.videos', videosWanted ? 'on' : 'off'); } catch (e) { /* not kept in this browser */ }
+        const n = $('#note');
+        if (n) n.classList.toggle('novids', !videosWanted);
+        document.querySelectorAll('#v-lecture [data-vsw]').forEach(b => {
+            b.setAttribute('aria-pressed', videosWanted);
+            b.title = (videosWanted ? 'Hide' : 'Show') + ' suggested videos';
+        });
+        if (videosWanted) watchVideos(); else if (videoWatch) videoWatch.disconnect();
+        toast(videosWanted ? 'Suggested videos on' : 'Suggested videos off');
         return;
     }
     if (x = t.closest('[data-tlc]')) {
