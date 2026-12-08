@@ -82,3 +82,13 @@
 @media (max-width: 640px) {
   .spm-r { flex-direction:column; align-items:flex-start; }
 }
+
+/* Cards in a row share a height: keep the name and pills at the top instead of
+   stretching them, and keep the pills visible on hover. */
+.srole { align-content:start; }
+.srole-m { align-items:flex-start; align-content:flex-start; }
+.srm { line-height:1.4; }
+.srole:hover .srm { background:var(--pn); }
+.srole:hover .srm.l3 { background:var(--tint); }
+.srole-key { display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin:-6px 0 14px; font-size:12.5px; }
+.srole-key .srm { pointer-events:none; }
