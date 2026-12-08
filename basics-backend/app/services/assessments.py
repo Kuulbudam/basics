@@ -12,7 +12,7 @@ from app.services.auth import audit
 from app.services.notifications import notify
 
 QUESTION_TYPES = ("Calculation", "Theory", "Multiple choice")
-TEST_KINDS = ("Test", "Quiz")
+TEST_KINDS = ("Assignment", "Test", "Quiz")
 TEST_STATUSES = ("Draft", "Published", "Closed")
 ALLOWED_IMAGES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
 
