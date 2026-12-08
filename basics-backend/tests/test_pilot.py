@@ -192,3 +192,18 @@ def test_question_bank_and_exam_practice_build_basics(uni):  # noqa: F811
     assert not any(t["title"].endswith("practice") for t in assessments.list_tests(db, admin))
     assert not any(c["code"].startswith("PREP-") for c in LMS.list_courses(db, admin))
     assert PASSWORD and dumps and ctx_of   # helpers stay imported for readers adding cases
+
+
+def test_a_class_course_enrols_the_class_and_later_joiners():
+    from app.services import courses
+    db = fresh()
+    s = make_school(db, "Kings College", "kc2")
+    admin = s["admin"]
+    klass = core.save_class(db, admin, None, {"name": "JSS 1A", "students": [s["ann"].user_id]})
+    co = courses.save_course(db, admin, code="MTH-1A", title="Mathematics", class_id=klass["id"])
+    assert co["class_name"] == "JSS 1A" and co["students"] == 1
+    core.save_student_profile(db, admin, s["ben"].user_id, {"class_id": klass["id"]})
+    new = core.create_student(db, admin, {"name": "Cy", "email": "cy@kc2.edu", "class_id": klass["id"]})
+    enrolled = {r["user_id"] for r in db.query("SELECT user_id FROM enrollments WHERE course_id = ?", (co["id"],))}
+    assert enrolled == {s["ann"].user_id, s["ben"].user_id, new["id"]}
+    refused(lambda: courses.save_course(db, admin, code="X", title="Y", class_id="nope"), 400)

@@ -1,3 +1,35 @@
-/* course-form.css: styles for the course form page.
-   Shared pieces (cards, buttons, tables, inputs) live in css/components.css;
-   add rules here only for things that appear on this page alone. */
+/* course-form.css: add / edit a course (acform) */
+
+.cf { display:grid; grid-template-columns:minmax(0, 3fr) minmax(0, 2fr); gap:16px; align-items:start; }
+.cf-h { margin:0 0 12px; font-size:16px; }
+.cf-h .opt { margin-left:6px; }
+.cf-note { margin:4px 0 12px; }
+.cf-times { display:grid; gap:8px; margin-bottom:12px; }
+.cf-t { display:grid; grid-template-columns:96px 124px minmax(80px, 1fr) 36px; gap:8px; align-items:center; }
+.cf-t select, .cf-t input {
+  min-width:0;
+  height:42px;
+  padding:0 10px;
+  border-radius:12px;
+  border:1px solid var(--ln2);
+  background:var(--s2);
+  color:var(--tx);
+  font:inherit;
+}
+:root[data-theme="dark"] .cf-t select, :root[data-theme="dark"] .cf-t input { border-color:transparent; }
+.cf-t select:focus, .cf-t input:focus { outline:none; border-color:var(--crt); box-shadow:var(--ring); }
+.cf-x { width:36px; height:36px; display:grid; place-items:center; border:0; border-radius:10px; background:transparent; color:var(--mu); cursor:pointer; }
+.cf-x:hover { background:var(--s2); color:var(--tx); }
+.cf + .sform-foot { margin-top:16px; }
+
+.cf .fl input, .cf .fl .dd-t { height:46px; box-sizing:border-box; }
+.cf-t .dd, .cf-t .dd-t { min-width:0; }
+.cf-t .dd-t { height:42px; min-height:42px; }
+
+@media (max-width:1100px) {
+  .cf { grid-template-columns:1fr; }
+}
+@media (max-width:520px) {
+  .cf-t { grid-template-columns:1fr 1fr 36px; }
+  .cf-t input[data-sr] { grid-column:1 / 3; grid-row:2; }
+}

@@ -892,4 +892,12 @@ MIGRATIONS: list[tuple[str, list]] = [
             "CREATE INDEX ix_practice_student ON practice_attempts(student_id, created_at)",
         ],
     ),
+    (
+        "0008_class_courses",
+        [
+            # A secondary school's course (a subject taught to one class): the class's
+            # students are enrolled automatically, now and when they join the class later.
+            "ALTER TABLE courses ADD COLUMN school_class_id TEXT REFERENCES school_classes(id) ON DELETE SET NULL",
+        ],
+    ),
 ]

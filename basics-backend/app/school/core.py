@@ -415,6 +415,8 @@ def save_class(db: Database, ctx: Ctx, class_id: str | None, data: dict) -> dict
             c.execute("DELETE FROM class_students WHERE class_id = ?", (class_id,))
             for sid in ids:
                 c.execute("INSERT INTO class_students (class_id, student_id) VALUES (?, ?)", (class_id, sid))
+            from app.services.courses import enrol_class
+            enrol_class(c, class_id)
         audit(c, org_id, ctx.user_id, "class_saved", name)
     return next(k for k in list_classes(db, ctx) if k["id"] == class_id)
 
@@ -606,6 +608,8 @@ def save_student_profile(db: Database, ctx: Ctx, student_id: str, data: dict) ->
             c.execute("DELETE FROM class_students WHERE student_id = ?", (student_id,))
             if class_id:
                 c.execute("INSERT INTO class_students (class_id, student_id) VALUES (?, ?)", (class_id, student_id))
+                from app.services.courses import enrol_class
+                enrol_class(c, class_id, student_id)
         audit(c, org_id, ctx.user_id, "student_profile_saved", f"{user['name']}: {', '.join(sorted(data))}")
     return next(s for s in list_students(db, ctx) if s["id"] == student_id)
 
@@ -618,6 +622,8 @@ def _place_student(c: Conn, org_id: str, student_id: str, *, uni: bool, departme
     c.execute("DELETE FROM class_students WHERE student_id = ?", (student_id,))
     if group:
         c.execute("INSERT INTO class_students (class_id, student_id) VALUES (?, ?)", (group, student_id))
+        from app.services.courses import enrol_class
+        enrol_class(c, group, student_id)
 
 
 def _new_student(c: Conn, ctx: Ctx, org_id: str, data: dict) -> tuple[str, str, str]:

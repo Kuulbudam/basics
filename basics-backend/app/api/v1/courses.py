@@ -18,6 +18,7 @@ class CourseBody(BaseModel):
     instructor_name: str | None = Field(default=None, max_length=120)
     lessons_total: int = Field(default=0, ge=0, le=1000)
     schedule: list[list[str]] = Field(default_factory=list, max_length=30)
+    class_id: str | None = Field(default=None, max_length=64)
 
 
 class JoinBody(BaseModel):
