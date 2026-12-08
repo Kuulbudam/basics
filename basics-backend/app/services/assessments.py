@@ -521,3 +521,65 @@ def grade_submission(db: Database, ctx: Ctx, submission_id: str, fraction: float
                title=f"{row['test_title']} graded", body="Your instructor released your grade.")
 
     return get_submission(db, ctx, submission_id)
+
+
+# ---------------------------------------------------------------- photo of a written answer
+
+MAX_ANSWER_PHOTOS = 4
+
+
+def read_answer_photos(db: Database, ctx: Ctx, test_id: str, question: int, files: list[tuple[str, bytes]]) -> dict:
+    """A student photographs a handwritten answer. Basics reads it and returns
+    the text, one step per line, for the student to check and edit before
+    submitting. Nothing is stored."""
+    from app.engine import EngineError
+    from app.services.scripts import transcribe_bytes
+    from app.services.transcription_parser import parse_transcription
+
+    require_role(ctx, "student")
+    org_id = require_school(ctx)
+    if not files:
+        raise bad_request("Add a photo of your answer.")
+    if len(files) > MAX_ANSWER_PHOTOS:
+        raise bad_request(f"Add at most {MAX_ANSWER_PHOTOS} photos for one answer.")
+
+    with db.reader() as c:
+        test = c.one(
+            _TEST_SELECT + "WHERE t.id = ? AND t.organization_id = ? AND t.status = 'Published' "
+            "AND t.course_id IN (SELECT course_id FROM enrollments WHERE user_id = ? AND ended_at IS NULL)",
+            (test_id, org_id, ctx.user_id))
+        if test is None:
+            raise not_found("That assignment is not open to you.")
+        if c.one("SELECT id FROM submissions WHERE test_id = ? AND student_id = ?", (test_id, ctx.user_id)):
+            raise conflict("You have already submitted this.")
+    questions = loads(test["questions_json"], [])
+    if not isinstance(question, int) or not 0 <= question < len(questions):
+        raise bad_request("That question does not exist.")
+    q = questions[question]
+    if q.get("t") == "Multiple choice":
+        raise bad_request("Multiple-choice questions are answered by picking an option.")
+
+    lines: list[str] = []
+    final = ""
+    for name, data in files:
+        ext = Path(name or "").suffix.lower()
+        if ext not in ALLOWED_IMAGES:
+            raise bad_request(f"{name}: upload a JPEG, PNG or WebP photo.")
+        image = storage.sanitize_image(name, data)
+        try:
+            raw = transcribe_bytes(image, q, question + 1)
+        except EngineError as exc:
+            raise AppError(503 if exc.transient else 422, str(exc)) from exc
+        try:
+            script = parse_transcription(raw)
+            lines += [s.student_work.strip() for s in script.steps if s.student_work.strip()]
+            final = (script.final_answer or "").strip() or final
+        except ValueError:
+            # The model answered in free text: keep its lines as they are.
+            lines += [l.strip() for l in raw.splitlines() if l.strip() and not l.strip().endswith(":")]
+    if final and lines and final.lower() not in lines[-1].lower():
+        lines.append(f"Final answer: {final}")
+    text = "\n".join(lines).strip()
+    if not text:
+        raise AppError(422, "Basics could not read any writing in that photo. Try a clearer, closer photo.")
+    return {"text": text[:MAX_QUESTION_CHARS], "unclear": "[unclear]" in text}

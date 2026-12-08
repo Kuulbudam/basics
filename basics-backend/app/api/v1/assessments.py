@@ -1,9 +1,11 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, File, Form, UploadFile
 from pydantic import BaseModel, Field
 
 from app.core import ratelimit
+from app.core.config import get_settings
 from app.core.context import Ctx
 from app.core.db import get_db
+from app.core.errors import AppError
 from app.core.deps import require_staff, require_user
 from app.services import assessments
 
@@ -55,3 +57,26 @@ def submit(test_id: str, body: AnswerBody, ctx: Ctx = Depends(require_user)):
     ratelimit.hit(db, f"submit:user:{ctx.user_id}", 30, 3600)
     ratelimit.spend_ai(db, ctx.org_id, ctx.user_id, 1)
     return assessments.submit_answers(db, ctx, test_id, body.answers)
+
+
+@router.post("/{test_id}/read-photo")
+def read_photo(
+    test_id: str,
+    question: int = Form(..., ge=0, le=99),
+    files: list[UploadFile] = File(...),
+    ctx: Ctx = Depends(require_user),
+):
+    """A student photographs a handwritten answer; Basics returns the text to edit."""
+    db = get_db()
+    ratelimit.hit(db, f"photo:user:{ctx.user_id}", 40, 3600, "You have scanned many photos this hour. Try again later.")
+    if len(files) > assessments.MAX_ANSWER_PHOTOS:
+        raise AppError(400, f"Add at most {assessments.MAX_ANSWER_PHOTOS} photos for one answer.")
+    ratelimit.spend_ai(db, ctx.org_id, ctx.user_id, len(files))
+    cap = get_settings().max_upload_mb * 1024 * 1024
+    photos = []
+    for f in files:
+        data = f.file.read(cap + 1)
+        if len(data) > cap:
+            raise AppError(413, f"{f.filename or 'A photo'} is larger than {get_settings().max_upload_mb} MB.")
+        photos.append(((f.filename or "photo.jpg")[:120], data))
+    return assessments.read_answer_photos(db, ctx, test_id, question, photos)
