@@ -507,3 +507,15 @@ def test_a_wrong_option_is_diagnosed_without_a_teacher_concept():
 def test_a_blank_criterion_name_with_marks_becomes_a_whole_answer_point():
     qs = assessments.clean_questions([{"t": "Theory", "q": "Explain inertia.", "c": [["", "4"]]}])
     assert qs[0]["c"] == [["Correct, complete answer", "4"]]
+
+
+def test_a_student_photographs_a_written_answer_and_gets_editable_text():
+    db = fresh()
+    w = make_school(db, "Alpha School", "alpha")
+    test = _written_test(db, w)
+    got = assessments.read_answer_photos(db, w["ann"], test["id"], 0, [("page.jpg", image_bytes())])
+    assert "v = 100" in got["text"] and "\n" in got["text"]          # one step per line, ready to edit
+    err(lambda: assessments.read_answer_photos(db, w["ann"], test["id"], 0, [("notes.txt", b"hi")]), 400)
+    err(lambda: assessments.read_answer_photos(db, w["teacher"], test["id"], 0, [("page.jpg", image_bytes())]), 403)
+    assessments.submit_answers(db, w["ann"], test["id"], [{"q": 0, "text": got["text"]}])
+    err(lambda: assessments.read_answer_photos(db, w["ann"], test["id"], 0, [("page.jpg", image_bytes())]), 409)

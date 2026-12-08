@@ -1,3 +1,10 @@
 /* theory-test.css: styles for the theory test page.
    Shared pieces (cards, buttons, tables, inputs) live in css/components.css;
    add rules here only for things that appear on this page alone. */
+
+/* photo of a handwritten answer */
+.tt-ph { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-top:10px; }
+.tt-ph .sub { margin:0; font-size:13px; }
+.tt-pb { display:inline-flex; align-items:center; gap:6px; cursor:pointer; }
+.tt-pb.busy { opacity:.7; cursor:progress; }
+.tt-pb[aria-disabled='true'] { opacity:.5; cursor:not-allowed; }

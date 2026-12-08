@@ -18,6 +18,7 @@ function startTest(id) {
         return;
     takingTest = t;
     takeAnswers = {};
+    if (typeof photoState !== 'undefined') photoState = {};
     resultSubId = null;
     resultSub = null;
     quizIndex = 0;
