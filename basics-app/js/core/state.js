@@ -78,7 +78,7 @@ const SECONDARY_NAV = ['Notifications', 'Profile', 'Announcements', 'Reports', '
 const SIDEBAR_ACTION = {
     student: ['Continue learning', "data-v='lecture'", 'cap'],
     rogue: ['Upload a test script', "data-v='lscripts'", 'upload'],
-    instructor: ['New test', "data-v='tcreate'", 'plus'],
+    instructor: ['New assignment', "data-v='tcreate'", 'plus'],
     admin: ['Add course', 'data-nc', 'plus'],
     staff: ['New request', "data-v='sme'", 'plus'],
     parent: ['Pay fees', "data-v='pfees'", 'cash']
