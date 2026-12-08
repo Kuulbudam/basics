@@ -16,15 +16,16 @@ pages.myfees = () => {
     return head + `<div class='mf'>${d.invoices.map(inv => feeCard(inv, d.online)).join('')}</div>`;
 };
 
-function feeCard(inv, online) {
+// Also used on the parent's Fees page (who = the child's name).
+function feeCard(inv, online, who) {
     const lines = inv.lines.filter(l => l.status === 'active');
     return `<section class='card mf-card'>
-<div class='mf-top'><div><div class='sub'>${E(inv.term)}${inv.current ? ' · current' : ''}</div><h2>${inv.balance > 0 ? money(inv.balance) + ' to pay' : 'Fully paid'}</h2><div class='sub'>Invoice ${E(inv.number)}</div></div>${pill({ unpaid: 'Unpaid', part: 'Part paid', paid: 'Paid' }[inv.status] || inv.status, toneOf(inv.status))}</div>
+<div class='mf-top'><div>${who ? `<div class='mf-who'>${E(who)}</div>` : ''}<div class='sub'>${E(inv.term)}${inv.current ? ' · current' : ''}</div><h2>${inv.balance > 0 ? money(inv.balance) + ' to pay' : 'Fully paid'}</h2><div class='sub'>Invoice ${E(inv.number)}</div></div>${pill({ unpaid: 'Unpaid', part: 'Part paid', paid: 'Paid' }[inv.status] || inv.status, toneOf(inv.status))}</div>
 <table class='tb mf-lines'><tbody>${lines.map(l => `<tr><td>${E(l.label)}</td><td class='nr'>${l.kind === 'discount' ? '−' : ''}${money(l.amount)}</td></tr>`).join('')}
 <tr class='mf-sum'><td>Total due</td><td class='nr'>${money(inv.due)}</td></tr><tr><td>Paid</td><td class='nr'>${money(inv.paid)}</td></tr><tr class='mf-sum'><td>Balance</td><td class='nr'>${money(inv.balance)}</td></tr></tbody></table>
-${inv.balance > 0 ? (online ? `<form class='mf-pay' data-mfpay='${inv.id}'><label class='fl'>Amount to pay (₦)<input type='number' name='amount' min='100' step='any' max='${inv.balance}' value='${inv.balance}' required></label><button class='btn p' type='submit'>Pay online</button></form><p class='sub'>You will finish on Paystack's secure page by card, bank transfer or USSD, then come back here with your receipt.</p>`
+${inv.balance > 0 ? (online ? `<form class='mf-pay' data-mfpay='${inv.id}'><label class='fl'><span class='fl-l'>Amount to pay</span><span class='mf-amt'><span>₦</span><input type='number' name='amount' min='100' step='any' max='${inv.balance}' value='${inv.balance}' required inputmode='decimal'></span></label><button class='btn p' type='submit'>Pay online</button></form><p class='sub'>You can pay part now and the rest later. You'll finish on Paystack's secure page by card, bank transfer or USSD, then come back here with your receipt.</p>`
         : `<p class='sub'>Online payment is not switched on for your ${W('school')} yet. Pay at the bursary and your receipt will show here.</p>`) : ''}
-${inv.payments.length ? `<h3 class='mf-h'>Payments</h3><div class='mf-pays'>${inv.payments.map(p => `<div class='mf-p'><div><b>${money(p.amount)}</b> <span class='sub'>${E(p.method === 'paystack' ? 'Online' : p.method)} · ${fmtDay(p.paid_at || p.created_at)}</span></div>${p.status === 'success' ? `<span class='sub'>Receipt ${E(p.receipt_no || '')}</span>` : pill(p.status === 'pending' ? 'Confirming' : p.status, toneOf(p.status))}</div>`).join('')}</div>` : ''}
+${inv.payments.filter(p => p.status !== 'failed').length ? `<h3 class='mf-h'>Payments</h3><div class='mf-pays'>${inv.payments.map(p => `<div class='mf-p'><div><b>${money(p.amount)}</b> <span class='sub'>${E(p.method === 'paystack' ? 'Online' : p.method)} · ${fmtDay(p.paid_at || p.created_at)}</span></div>${p.status === 'success' ? `<button class='btn sm' data-freceipt='${p.id}'>Receipt ${E(p.receipt_no || '')}</button>` : pill(p.status === 'pending' ? 'Confirming' : p.status, toneOf(p.status))}</div>`).join('')}</div>` : ''}
 </section>`;
 }
 

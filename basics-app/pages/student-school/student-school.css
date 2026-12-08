@@ -68,3 +68,17 @@ label.prep-o:hover { background:var(--sfh); }
   .prep-q { grid-template-columns:1fr; }
   .prep-n { display:none; }
 }
+
+/* fee card: the child's name (parents), and the amount box with a ₦ sign and no spinner */
+.mf-who { font-weight:700; font-size:16px; margin-bottom:2px; }
+.mf-top { align-items:flex-start; }
+.mf-top > .sp, .mf-top > span:last-child { flex:none; align-self:flex-start; }
+.mf-pay .fl { flex:1 1 220px; }
+.mf-amt { display:flex; align-items:center; gap:8px; height:46px; padding:0 14px; border-radius:12px; background:var(--s2); border:1px solid var(--ln2); }
+:root[data-theme="dark"] .mf-amt { border-color:transparent; }
+.mf-amt:focus-within { border-color:var(--crt); box-shadow:var(--ring); }
+.mf-amt > span { color:var(--mu); font-weight:600; }
+.mf-amt input { flex:1; min-width:0; height:100%; border:0 !important; background:transparent !important; box-shadow:none !important; padding:0 !important; font:inherit; font-weight:600; color:var(--tx); outline:none; }
+.mf-amt input::-webkit-inner-spin-button, .mf-amt input::-webkit-outer-spin-button { -webkit-appearance:none; margin:0; }
+.mf-amt input[type=number] { -moz-appearance:textfield; }
+.mf-pay .btn { height:46px; padding:0 22px; }

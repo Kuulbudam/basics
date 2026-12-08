@@ -22,7 +22,7 @@
 .pkid-s > div { display:grid; gap:2px; }
 .pkid-s b { font-size:18px; }
 
-.pask { max-width:760px; }
+.pask { max-width:1100px; }
 
 .pask-a {
   margin:14px 0 4px;
@@ -32,3 +32,23 @@
 
 .pfee { margin-bottom:16px; max-width:760px; }
 .pfee-pay input { min-width:180px; }
+
+/* Parent home: one full-width card per child */
+.pkids { grid-template-columns:1fr; max-width:1100px; }
+.pkid-h { flex-wrap:wrap; }
+.pkid-n { flex:1; min-width:180px; }
+.pkid-a { display:flex; gap:8px; flex-wrap:wrap; }
+.pk-ts { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:10px; margin:16px 0; }
+.pk-t { display:grid; gap:3px; align-content:start; padding:14px 16px; border-radius:14px; background:var(--s2); }
+.pk-t b { font-size:clamp(16px, 2.2vw, 20px); line-height:1.25; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.pk-t.warn b { color:var(--cr); }
+.pk-t.good b { color:var(--k3); }
+.pk-2 { display:grid; grid-template-columns:1fr 1fr; gap:24px; }
+.pk-h { margin:4px 0 6px; font-size:14px; }
+@media (max-width:820px) {
+  .pk-ts { grid-template-columns:1fr 1fr; }
+  .pk-2 { grid-template-columns:1fr; gap:12px; }
+}
+.pkid .sline { align-items:center; gap:10px; }
+.pkid .sline .sp { flex:none; align-self:center; }
+@media (max-width:480px) { .pk-ts { grid-template-columns:1fr; } }
