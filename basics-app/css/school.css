@@ -209,3 +209,10 @@
   .smodal { position:static; background:none; backdrop-filter:none; padding:0; }
   .smodal-box { box-shadow:none; max-height:none; width:100%; }
 }
+
+/* A field's label and its "optional" note sit on one line, and fields side by side line up at the input. */
+.fl-l { display:block; }
+.fl-l .opt { margin-left:4px; }
+.sgrid > .fl { align-content:end; }
+.sform .fl > input:not([type=checkbox]):not([type=radio]):not([type=file]), .sform .fl > select, .sform .fl > .dp-btn { height:46px; box-sizing:border-box; }
+.fl-l { line-height:20px; }

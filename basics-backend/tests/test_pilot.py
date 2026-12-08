@@ -139,6 +139,17 @@ def test_adding_students_the_school_way(uni):  # noqa: F811
         {"name": "Dee", "email": "dee@vu.edu", "department": "Law", "level": "100"},
         {"name": "Bad", "email": "bad@vu.edu", "department": "Nowhere", "level": "100"}])
     assert [c["name"] for c in res["created"]] == ["Dee"] and res["skipped"][0]["name"] == "Bad"
+    withp = core.create_student(db, admin, {"name": "Eve", "email": "eve@vu.edu", "department": "Law", "level": "100",
+                                            "parent_name": "Mrs Eve", "parent_email": "mum.eve@vu.edu", "relation": "Mother"})
+    assert withp["parent"]["created"] and withp["parent"]["temporary_password"]
+    eve = next(x for x in core.list_students(db, admin) if x["id"] == withp["id"])
+    assert [(p["name"], p["relation"]) for p in eve["parents"]] == [("Mrs Eve", "Mother")]
+    refused(lambda: core.create_student(db, admin, {"name": "F", "email": "f@vu.edu", "department": "Law", "level": "100",
+                                                    "parent_name": "No Email"}), 400)
+    assert not any(x["email"] == "f@vu.edu" for x in core.list_students(db, admin))   # nothing saved
+    res = core.import_school_students(db, admin, [{"name": "Gus", "email": "gus@vu.edu", "department": "Law", "level": "100",
+                                                   "parent_name": "Mrs Eve", "parent_email": "mum.eve@vu.edu"}])
+    assert res["created"][0]["parent"]["created"] is False                              # added to her existing account
     core.set_account_status(db, admin, out["id"], "Disabled")
     assert next(x for x in core.list_students(db, admin) if x["id"] == out["id"])["status"] == "Disabled"
 

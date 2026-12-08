@@ -160,7 +160,7 @@ addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
 // field: {key, label, type, options, required, value}
 function fieldHtml(f, value, dir) {
     const v = value == null ? '' : value, req = f.required ? ' required' : '', name = `name='${E(f.key)}'`;
-    const label = `${E(f.label)}${f.required ? '' : " <span class='opt'>optional</span>"}`;
+    const label = `<span class='fl-l'>${E(f.label)}${f.required ? '' : " <span class='opt'>optional</span>"}</span>`;
     if (f.type === 'longtext')
         return `<label class='fl fw'>${label}<textarea class='ans' ${name}${req}>${E(v)}</textarea></label>`;
     if (f.type === 'select')

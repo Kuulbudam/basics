@@ -68,7 +68,7 @@ ${fieldHtml({ key: 'units', label: 'Credit units', type: 'number', required: tru
 ${fieldHtml({ key: 'level', label: 'Level', type: 'select', options: ['100', '200', '300', '400', '500', '600', '700', '800'], required: true }, c ? c.level : '100')}
 ${fieldHtml({ key: 'semester', label: 'Semester', type: 'select', options: ['First', 'Second', 'Both'], required: true }, c ? c.semester : 'First')}
 ${fieldHtml({ key: 'kind', label: 'Type', type: 'select', options: ['Core', 'Required', 'Elective'], required: true }, c ? c.kind : 'Core')}
-<label class='fl'>Lecturer <span class='opt'>optional</span><select name='lecturer_id'><option value=''>Not assigned</option>${lecturers.map(s => `<option value='${s.id}'${c && c.lecturer_id === s.id ? ' selected' : ''}>${E(s.name)}</option>`).join('')}</select></label></div>
+<label class='fl'><span class='fl-l'>Lecturer <span class='opt'>optional</span></span><select name='lecturer_id'><option value=''>Not assigned</option>${lecturers.map(s => `<option value='${s.id}'${c && c.lecturer_id === s.id ? ' selected' : ''}>${E(s.name)}</option>`).join('')}</select></label></div>
 <p class='sub'>The lecturer enters this course's scores and takes its attendance. Core courses are for the department's students at that level. Required courses (such as GST) are offered to every student at that level, whatever their department. Both are ticked automatically when a student registers.</p>
 <div class='sform-foot'><button class='btn p' type='submit'>${c ? 'Save course' : 'Add course'}</button>${c && can('courses', 'approve') ? `<button class='btn danger' type='button' data-ucdel='${c.id}'>Delete</button>` : ''}</div></form>`;
 }
