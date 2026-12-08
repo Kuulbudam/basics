@@ -20,11 +20,43 @@ def _child(c: Conn, ctx: Ctx, child: dict) -> dict:
     mastered = c.scalar("SELECT COUNT(DISTINCT unit_id) FROM mastery_attempts WHERE user_id = ? AND mastered = 1", (child["id"],)) or 0
     started = c.scalar("SELECT COUNT(*) FROM basics_progress WHERE user_id = ?", (child["id"],)) or 0
     klass = class_of(c, child["id"])
-    return {"id": child["id"], "name": child["name"], "matric": child["matric"] or "", "class_name": (klass or {}).get("name", ""),
+    return {"work": _work(c, child["id"]), "practice": _practice(c, child["id"]),"id": child["id"], "name": child["name"], "matric": child["matric"] or "", "class_name": (klass or {}).get("name", ""),
             "term": f"{term['session']} {term['name']}" if term else "",
             "invoice": _invoice_out(c, inv) if inv else None,
             "attendance": attendance_rate(c, child["id"], (term or {}).get("starts_on") or None),
             "basics": {"started": started, "mastered": mastered}}
+
+
+def _work(c: Conn, student_id: str) -> dict:
+    """Assignments in the child's current courses: how many are done, waiting or overdue,
+    their average mark, and the latest marked ones."""
+    tests = c.query("SELECT t.id, t.title, t.due_at, co.code FROM tests t JOIN courses co ON co.id = t.course_id "
+                    "JOIN enrollments e ON e.course_id = co.id AND e.user_id = ? AND e.ended_at IS NULL "
+                    "WHERE t.status = 'Published' AND co.status <> 'Practice'", (student_id,))
+    subs = {r["test_id"]: r for r in c.query(
+        "SELECT s.test_id, s.status, s.score, s.max_score, s.submitted_at, s.graded_at FROM submissions s "
+        "JOIN tests t ON t.id = s.test_id WHERE s.student_id = ? AND t.kind <> 'Practice'", (student_id,))}
+    from app.core.db import iso
+    now = iso()
+    done = [t for t in tests if t["id"] in subs]
+    waiting = [t for t in tests if t["id"] not in subs]
+    overdue = [t for t in waiting if t["due_at"] and t["due_at"] < now]
+    marked = [s for s in subs.values() if s["status"] == "Graded" and s["score"] is not None and s["max_score"]]
+    avg = round(100 * sum(s["score"] / s["max_score"] for s in marked) / len(marked)) if marked else None
+    names = {r["id"]: r for r in c.query("SELECT t.id, t.title, co.code FROM tests t JOIN courses co ON co.id = t.course_id "
+                                         "WHERE t.id IN (SELECT test_id FROM submissions WHERE student_id = ?)", (student_id,))}
+    recent = sorted((s for s in marked if s["test_id"] in names), key=lambda s: s["graded_at"] or s["submitted_at"] or "", reverse=True)[:4]
+    return {"total": len(tests), "done": len(done), "waiting": len(waiting), "overdue": len(overdue), "average": avg,
+            "recent": [{"title": names[s["test_id"]]["title"], "course": names[s["test_id"]]["code"],
+                        "percent": round(100 * s["score"] / s["max_score"]), "at": s["graded_at"] or s["submitted_at"]} for s in recent]}
+
+
+def _practice(c: Conn, student_id: str) -> dict:
+    rows = c.query("SELECT title, score, max_score, submitted_at FROM practice_attempts WHERE student_id = ? "
+                   "AND submitted_at IS NOT NULL ORDER BY submitted_at DESC", (student_id,))
+    last = rows[0] if rows else None
+    return {"count": len(rows), "last": {"title": last["title"], "at": last["submitted_at"],
+                                         "percent": round(100 * last["score"] / last["max_score"]) if last["max_score"] else None} if last else None}
 
 
 def home(db: Database, ctx: Ctx) -> dict:
@@ -44,6 +76,13 @@ def home(db: Database, ctx: Ctx) -> dict:
             k["report_terms"] = []
         else:
             k["report_terms"] = student_terms(db, ctx, k["id"])
+            k["latest_card"] = None
+            if k["report_terms"]:
+                from app.school.academics import report_card
+                card = report_card(db, ctx, k["id"], k["report_terms"][0]["id"])
+                k["latest_card"] = {"term": k["report_terms"][0]["label"], "average": card.get("average"),
+                                    "position": card.get("position_label") or "", "out_of": card.get("out_of"),
+                                    "total": card.get("total")}
     return {"school": school, "children": kids, "online_payment": online_ready(db, ctx.org_id),
             "institution": "university" if uni else "secondary"}
 

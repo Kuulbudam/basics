@@ -7,22 +7,37 @@
 
 const parentData = page => load('parent', '/api/school/parent', page);
 
+// One child: the numbers a parent checks first, then recent marks and results.
+function childCard(k) {
+    const inv = k.invoice, a = k.attendance, u = k.academics, w = k.work || { total: 0, done: 0, recent: [] }, pr = k.practice || { count: 0 };
+    const tile = (label, big, sub, tone) => `<div class='pk-t${tone ? ' ' + tone : ''}'><span class='sub'>${label}</span><b>${big}</b><span class='sub'>${sub}</span></div>`;
+    const fees = !inv ? tile('Fees', '—', `No invoice this ${W('term')} yet`)
+        : inv.balance > 0 ? tile('Fees balance', money(inv.balance), inv.paid > 0 ? `${money(inv.paid)} paid so far` : 'Nothing paid yet', 'warn')
+            : tile('Fees', 'Paid', `${money(inv.paid)} this ${W('term')}`, 'good');
+    const att = u ? tile('CGPA', gp(u.cgpa), u.last_gpa != null ? `Last GPA ${gp(u.last_gpa)}` : 'No results yet')
+        : tile('Attendance', a.rate == null ? '—' : a.rate + '%', a.days ? `${a.present + a.late} of ${a.days} days${a.absent ? ` · ${a.absent} absent` : ''}${a.late ? ` · ${a.late} late` : ''}` : 'Not marked yet', a.rate != null && a.rate < 75 ? 'warn' : '');
+    const work = tile('Assignments', w.total ? `${w.done}/${w.total}` : '—', w.total ? `${w.average != null ? `Average ${w.average}%` : 'None marked yet'}${w.overdue ? ` · ${w.overdue} overdue` : ''}` : 'None set yet', w.overdue ? 'warn' : '');
+    const basics = tile('Basics mastered', String(k.basics.mastered), k.basics.started ? `of ${k.basics.started} started` : 'None started yet');
+    const marks = w.recent.length ? w.recent.map(m => `<div class='sline'><span><b>${E(m.course)}</b> ${E(m.title.startsWith(m.course) ? m.title.slice(m.course.length).trim() : m.title)} <span class='sub'>${fmtDay(m.at)}</span></span>${pill(m.percent + '%', m.percent >= 70 ? 'ok' : m.percent >= 50 ? 'n' : 'bad')}</div>`).join('') : `<p class='sub'>No marked work yet.</p>`;
+    const card = k.latest_card;
+    const results = u ? `<div class='sline'><span>Standing</span><b>${E(u.standing || '—')}</b></div><div class='sline'><span>Class of degree so far</span><b>${E(u.degree_class || '—')}</b></div><div class='sline'><span>Carryovers</span><b>${u.carryovers}</b></div>`
+        : card ? `<div class='sline'><span>${E(card.term)} average</span><b>${card.average ?? '—'}</b></div>${card.position ? `<div class='sline'><span>Position in ${W('class')}</span><b>${E(card.position)}${card.out_of ? ` of ${card.out_of}` : ''}</b></div>` : ''}${card.total != null ? `<div class='sline'><span>Total score</span><b>${card.total}</b></div>` : ''}`
+            : `<p class='sub'>No report card published yet.</p>`;
+    const prep = pr.count ? `<div class='sline'><span>Exam prep</span><b>${plural(pr.count, 'practice')}${pr.last && pr.last.percent != null ? ` · last ${pr.last.percent}%` : ''}</b></div>` : `<div class='sline'><span>Exam prep</span><span class='sub'>Not tried yet</span></div>`;
+    return `<section class='card pkid'><div class='pkid-h'><span class='sst-av'>${E(initialsOf(k.name))}</span><div class='pkid-n'><b>${E(k.name)}</b><div class='sub'>${u ? `${E(u.department || 'No department yet')}${u.level ? ' · ' + E(u.level) + ' level' : ''}` : E(k.class_name || `No ${W('class')} yet`)} · ${E(k.term)}</div></div>
+<div class='pkid-a'>${inv && inv.balance > 0 ? `<button class='btn p sm' data-v='pfees'>Pay fees</button>` : ''}${u ? `<button class='btn sm' data-v='pres'>Results</button>` : k.report_terms.length ? `<button class='btn sm' data-pcard='${k.id}:${k.report_terms[0].id}'>Latest report card</button>` : ''}</div></div>
+<div class='pk-ts'>${fees}${att}${work}${basics}</div>
+<div class='pk-2'><div><h3 class='pk-h'>Recent marks</h3>${marks}</div><div><h3 class='pk-h'>${u ? 'Results' : 'Report card'}</h3>${results}${prep}</div></div></section>`;
+}
+
 pages.phome = () => {
     const d = parentData('phome');
     const title = `${greeting()}, ${E(greetName(ME.name))}`;
     if (!d) return loading(title);
     if (d.error) return failed(title, d);
     const ans = SC.parentAnswer;
-    return pageHeader(title, E(d.school)) + (d.children.length ? `<div class='pkids'>${d.children.map(k => {
-        const inv = k.invoice, a = k.attendance, u = k.academics;
-        if (u) return `<div class='card pkid'><div class='pkid-h'><span class='sst-av'>${E(initialsOf(k.name))}</span><div><b>${E(k.name)}</b><div class='sub'>${E(u.department || 'No department yet')}${u.level ? ' · ' + E(u.level) + ' level' : ''} · ${E(k.term)}</div></div></div>
-<div class='pkid-s'><div><span class='sub'>Fees balance</span><b>${inv ? money(inv.balance) : '—'}</b></div><div><span class='sub'>CGPA</span><b>${gp(u.cgpa)}</b></div><div><span class='sub'>Last GPA</span><b>${gp(u.last_gpa)}</b></div></div>
-${u.cgpa != null ? `<p class='sub' style='margin:10px 0 0'>${E(u.degree_class)} so far · ${E(u.standing)}${u.carryovers ? ' · ' + plural(u.carryovers, 'carryover') : ''}</p>` : ''}
-<div class='sform-foot'>${inv && inv.balance > 0 ? `<button class='btn p' data-v='pfees'>Pay fees</button>` : inv ? pill('Fees paid', 'ok') : ''}<button class='btn' data-v='pres'>Results</button></div></div>`;
-        return `<div class='card pkid'><div class='pkid-h'><span class='sst-av'>${E(initialsOf(k.name))}</span><div><b>${E(k.name)}</b><div class='sub'>${E(k.class_name || 'No class yet')} · ${E(k.term)}</div></div></div>
-<div class='pkid-s'><div><span class='sub'>Fees balance</span><b>${inv ? money(inv.balance) : '—'}</b></div><div><span class='sub'>Attendance</span><b>${a.rate == null ? '—' : a.rate + '%'}</b></div><div><span class='sub'>Basics mastered</span><b>${k.basics.mastered}</b></div></div>
-<div class='sform-foot'>${inv && inv.balance > 0 ? `<button class='btn p' data-v='pfees'>Pay fees</button>` : inv ? pill('Fees paid', 'ok') : ''}${k.report_terms.length ? `<button class='btn' data-pcard='${k.id}:${k.report_terms[0].id}'>Latest report card</button>` : ''}</div></div>`;
-    }).join('')}</div>` : `<div class='card'>${empty(d.institution === 'university' ? 'No student is linked to your account yet. Please contact the registry.' : 'No children are linked to your account yet. Please contact the school office.')}</div>`) +
+    return pageHeader(title, E(d.school)) + (d.children.length ? `<div class='pkids'>${d.children.map(childCard).join('')}</div>`
+        : `<div class='card'>${empty(d.institution === 'university' ? 'No student is linked to your account yet. Please contact the registry.' : 'No children are linked to your account yet. Please contact the school office.')}</div>`) +
         `<div class='card pask'><b>${d.institution === 'university' ? 'Ask about your student' : 'Ask about your child'}</b><p class='sub'>${d.institution === 'university' ? 'For example: How much do I owe? What is the CGPA? Any carryovers?' : "For example: How much do I owe? How is Ada's attendance?"}</p><form data-pask class='row' style='gap:8px'><input class='ssearch' name='q' placeholder='Type your question' aria-label='Your question' style='flex:1'><button class='btn p' type='submit'>Ask</button></form>${ans ? `<p class='pask-a'>${E(ans.answer)}</p>${ans.ai ? `<p class='sub'>Answered by AI from the school's records. For anything important, contact the school office.</p>` : ''}` : ''}</div>`;
 };
 
@@ -30,16 +45,12 @@ pages.pfees = () => {
     const d = parentData('pfees');
     if (!d) return loading('Fees');
     if (d.error) return failed('Fees', d);
-    return pageHeader('Fees', d.online_payment ? 'Pay securely by card or bank transfer through Paystack.' : 'Online payment is not switched on yet. Pay at the bursary and you will get a receipt here.') +
-        (d.children.map(k => {
+    return pageHeader('Fees', `Each child's invoice for this ${W('term')}, what has been paid, and your receipts.`) +
+        `<div class='mf'>` + (d.children.map(k => {
             const inv = k.invoice;
-            if (!inv) return `<div class='card'><b>${E(k.name)}</b>${empty('No invoice for this term yet.')}</div>`;
-            return `<div class='card pfee'><div class='row' style='justify-content:space-between;flex-wrap:wrap;gap:8px'><div><b>${E(k.name)}</b><div class='sub'>${E(k.term)} · ${E(inv.number)}</div></div>${pill({ unpaid: 'Unpaid', part: 'Part paid', paid: 'Paid', void: 'Void' }[inv.status], toneOf(inv.status))}</div>
-${inv.lines.filter(l => l.status === 'active').map(l => `<div class='sline'><span>${l.kind === 'discount' ? 'Discount: ' : ''}${E(l.label)}</span><span>${l.kind === 'discount' ? '−' : ''}${money(l.amount)}</span></div>`).join('')}
-<div class='sline tot'><span>Paid so far</span><b>${money(inv.paid)}</b></div><div class='sline tot'><span>Balance</span><b>${money(inv.balance)}</b></div>
-${inv.balance > 0 && d.online_payment ? `<form class='row pfee-pay' data-ppay='${inv.id}' style='gap:8px;margin-top:12px;flex-wrap:wrap'><label class='fl' style='margin:0'>Amount to pay (₦)<input type='number' name='amount' min='100' step='any' max='${inv.balance}' value='${inv.balance}'></label><button class='btn p' type='submit'>Pay now</button></form>` : ''}
-${inv.payments.filter(p => p.status === 'success').length ? `<h3 class='sfh'>Receipts</h3>${inv.payments.filter(p => p.status === 'success').map(p => `<div class='sline'><span>${fmtDay(p.paid_at)} · ${E(p.method)}</span><span><b>${money(p.amount)}</b> <button class='btn sm' data-freceipt='${p.id}'>Receipt</button></span></div>`).join('')}` : ''}</div>`;
-        }).join('') || `<div class='card'>${empty('No children are linked to your account yet.')}</div>`);
+            if (!inv) return `<section class='card mf-card'><div class='mf-who'>${E(k.name)}</div>${empty(`No invoice for this ${W('term')} yet.`)}</section>`;
+            return feeCard({ ...inv, term: k.term, current: true }, d.online_payment, k.name);
+        }).join('') || `<div class='card'>${empty('No children are linked to your account yet.')}</div>`) + `</div>`;
 };
 
 pages.pres = () => {
