@@ -8,14 +8,22 @@
 pages.sstaff = () => {
     const list = load('staff', '/api/school/staff', 'sstaff');
     const roles = load('roles', '/api/school/roles', 'sstaff');
-    const head = pageHeader('Staff', 'Everyone who works at the school, their roles and records.',
+    const head = pageHeader('Staff', `Everyone who works at the ${W('school')}: their account, roles and records. Open someone to change their roles, reset their password or switch their account off.`,
         can('people', 'edit') ? `<button class='btn p' data-snew>${icon('plus', 16)} Add staff</button>` : '');
     if (!list || !roles) return loading('Staff');
     if (list.error) return failed('Staff', list);
-    const q = (TAB.staffq || '').toLowerCase();
-    const shown = list.filter(s => !q || (s.name + s.email + s.job_title + s.roles.map(r => r.name).join(' ')).toLowerCase().includes(q));
-    return head + `<div class='sbar'><span class='sub'>${list.filter(s => s.status === 'Active').length} active · ${list.length} in total</span><input class='ssearch' type='search' placeholder='Search staff' value='${E(TAB.staffq || '')}' data-staffq aria-label='Search staff'></div>
-<div class='sstaff'>${shown.map(s => `<button class='card sst' data-sopen='${s.id}'><span class='sst-av'>${E(initialsOf(s.name))}</span><span class='sst-b'><b>${E(s.name)}</b><span class='sub'>${E(s.job_title || (s.account === 'instructor' ? (UNI() ? 'Lecturer' : 'Teacher') : s.account === 'admin' ? 'Administrator' : 'Staff'))}</span><span class='sst-r'>${s.account === 'admin' ? pill('Full access', 'n') : s.roles.length ? s.roles.map(r => pill(r.name + (r.scope ? ' · ' + scopeLabel(r.scope) : ''), 'n')).join(' ') : `<span class='sub'>No role yet</span>`}</span></span>${s.status !== 'Active' ? pill('Disabled', 'bad') : ''}</button>`).join('') || empty('No staff match.')}</div>`;
+    const teach = UNI() ? 'Lecturers' : 'Teachers';
+    const kind = TAB.staffk || '', q = (TAB.staffq || '').toLowerCase();
+    const kinds = [['', 'Everyone', list.length], ['instructor', teach, list.filter(s => s.account === 'instructor').length],
+        ['staff', 'Office staff', list.filter(s => s.account === 'staff').length], ['admin', 'Administrators', list.filter(s => s.account === 'admin').length],
+        ['none', 'No role yet', list.filter(s => s.account !== 'admin' && !s.roles.length).length]].filter((k, i) => i === 0 || k[2]);
+    const shown = list.filter(s => (!kind || (kind === 'none' ? s.account !== 'admin' && !s.roles.length : s.account === kind))
+        && (!q || (s.name + ' ' + s.email + ' ' + s.job_title + ' ' + s.department + ' ' + s.roles.map(r => r.name).join(' ')).toLowerCase().includes(q)));
+    const acct = s => s.account === 'instructor' ? (UNI() ? 'Lecturer' : 'Teacher') : s.account === 'admin' ? 'Administrator' : 'Office staff';
+    return head + `<div class='sbar stf-bar'><div class='chips stf-k' role='tablist' aria-label='Filter staff'>${kinds.map(([k, l, n]) => `<button role='tab' aria-selected='${kind === k}' class='${kind === k ? 'on' : ''}' data-staffk='${k}'>${l} <span class='sub'>${n}</span></button>`).join('')}</div>
+<input class='ssearch' type='search' placeholder='Search name, email, job or role' value='${E(TAB.staffq || '')}' data-staffq aria-label='Search staff'></div>
+<div class='card stable'>${shown.length ? `<table class='tb stf-t'><thead><tr><th>Name</th><th>Job</th><th>Roles</th><th>Last sign-in</th><th></th></tr></thead><tbody>${shown.map(s => `<tr class='sclick${s.status !== 'Active' ? ' stud-off' : ''}' data-sopen='${s.id}' tabindex='0'><td><span class='stf-n'><span class='sst-av'>${E(initialsOf(s.name))}</span><span><b>${E(s.name)}</b>${s.status !== 'Active' ? ' ' + pill('Switched off', 'bad') : ''}<span class='sub'>${E(s.email)}</span></span></span></td><td>${E(s.job_title || acct(s))}${(s.job_title && s.job_title !== acct(s)) || s.department ? `<div class='sub'>${E([s.job_title && s.job_title !== acct(s) ? acct(s) : '', s.department].filter(Boolean).join(' · '))}</div>` : ''}</td><td><span class='stf-r'>${s.account === 'admin' ? pill('Full access', 'n') : s.roles.length ? s.roles.map(r => pill(r.name + (r.scope ? ' · ' + scopeLabel(r.scope) : ''), 'n')).join('') : `<span class='sub'>No role yet</span>`}</span></td><td>${s.last_login_at ? fmtDay(s.last_login_at) : `<span class='sub'>Not yet</span>`}</td><td class='ar'>${icon('right', 16)}</td></tr>`).join('')}</tbody></table>`
+        : empty(list.length ? 'No staff match.' : 'No staff yet. Add your first staff member.')}</div>`;
 };
 
 const scopeLabel = s => {
@@ -103,4 +111,9 @@ document.addEventListener('input', e => {
     TAB.staffq = e.target.value;
     clearTimeout(e.target._t);
     e.target._t = setTimeout(() => { redrawSchool('sstaff'); const s = $('[data-staffq]'); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }, 250);
+});
+
+document.addEventListener('click', e => {
+    const x = e.target.closest('[data-staffk]');
+    if (x) { TAB.staffk = x.dataset.staffk; redrawSchool('sstaff'); }
 });

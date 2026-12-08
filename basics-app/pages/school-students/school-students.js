@@ -1,47 +1,91 @@
 // ======================================================================
 // school-students.js
 // Students with their class and parents, classes (with form teacher and
-// members), the school's terms, and parent accounts linked to children.
+// members) and parent accounts linked to children. termForm() is used by
+// the settings page, where sessions and terms/semesters now live.
 // ======================================================================
 
 pages.sstud = () => {
     const tab = TAB.stud || 'students';
     const editing = can('students', 'edit');
     const uni = UNI();
-    const head = pageHeader('Students', uni ? 'Students by department and level, their sponsors, and the sessions and semesters.' : 'Students, their classes and parents, and the school terms.',
-        editing ? (tab === 'classes' ? `<button class='btn p' data-knew>${icon('plus', 16)} New ${W('class')}</button>` : tab === 'terms' ? `<button class='btn p' data-tnew>${icon('plus', 16)} New ${W('term')}</button>`
-            : `${uni && can('students', 'approve') ? `<button class='btn' data-upromote>Promote to next level</button> ` : ''}<button class='btn p' data-pnew>${icon('plus', 16)} Add ${W('parent')}</button>`) : '')
-        + tabsBar('stud', [['students', 'Students'], ['classes', uni ? 'Level groups' : 'Classes'], ['terms', uni ? 'Semesters' : 'Terms']], tab);
+    const actions = !editing ? '' : tab === 'classes' ? `<button class='btn p' data-knew>${icon('plus', 16)} New ${W('class')}</button>`
+        : `<button class='btn' data-simp>Import CSV</button> <button class='btn' data-sexp>Export</button> <button class='btn' data-pnew>Add ${W('parent')}</button> <button class='btn p' data-stnew>${icon('plus', 16)} Add student</button>`;
+    const head = pageHeader('Students', uni ? 'Every student by department and level, with their parents. Open a student to edit them, reset their password or switch their account off.'
+        : 'Every student with their class and parents. Open a student to edit them, reset their password or switch their account off.', actions)
+        + tabsBar('stud', [['students', 'Students'], ['classes', uni ? 'Level groups' : 'Classes']], tab);
     if (tab === 'classes') {
         const k = load('classes', '/api/school/classes', 'sstud');
         if (!k) return head + loading('', '');
-        return head + (k.length ? `<div class='skls'>${k.map(c => `<button class='card skl' data-kopen='${c.id}'><b>${E(c.name)}</b><span class='sub'>${E(c.section || 'No section')}</span><span class='skl-n'>${c.size}<span class='sub'> students</span></span><span class='sub'>${c.form_teacher ? (uni ? 'Level adviser: ' : 'Form teacher: ') + E(c.form_teacher) : uni ? 'No level adviser yet' : 'No form teacher yet'}</span></button>`).join('')}</div>`
-            : `<div class='card'>${empty(uni ? 'Level groups such as CSC 200L are created when you give students a department and level.' : 'No classes yet. Create classes such as JSS 1A, then add students to them.')}</div>`);
-    }
-    if (tab === 'terms') {
-        const t = load('terms', '/api/school/terms', 'sstud');
-        if (!t) return head + loading('', '');
-        return head + `<div class='card stable'>${t.length ? `<table class='tb'><thead><tr><th>Session</th><th>${W('Term')}</th><th>Starts</th><th>Ends</th><th></th></tr></thead><tbody>${t.map(x => `<tr><td>${E(x.session)}</td><td>${E(x.name)} ${x.current ? pill('Current', 'ok') : ''}</td><td>${x.starts_on ? fmtDay(x.starts_on) : ''}</td><td>${x.ends_on ? fmtDay(x.ends_on) : ''}</td><td class='ar'>${editing ? `<button class='btn sm' data-topen='${x.id}'>Edit</button>` : ''}</td></tr>`).join('')}</tbody></table>` : empty(`No ${W('terms')} yet. Add the current ${W('term')} so fees, attendance and results know which ${W('term')} they belong to.`)}</div>`;
+        return head + (uni && can('students', 'approve') ? `<div class='sbar'><span class='sub'>At the start of a new session, move every student up one level.</span><button class='btn' data-upromote>Promote to next level</button></div>` : '')
+            + (k.length ? `<div class='skls'>${k.map(c => `<button class='card skl' data-kopen='${c.id}'><b>${E(c.name)}</b><span class='sub'>${E(c.section || (uni ? '' : 'No section'))}</span><span class='skl-n'>${c.size}<span class='sub'> students</span></span><span class='sub'>${c.form_teacher ? (uni ? 'Level adviser: ' : 'Form teacher: ') + E(c.form_teacher) : uni ? 'No level adviser yet' : 'No form teacher yet'}</span></button>`).join('')}</div>`
+            : `<div class='card'>${empty(uni ? 'Level groups such as CSC 200L are created when you add students with a department and level.' : 'No classes yet. Create classes such as JSS 1A, then add students to them.')}</div>`);
     }
     const s = load('students', '/api/school/students', 'sstud');
     if (!s) return head + loading('', '');
     if (s.error) return head + empty(s.error);
-    const q = (TAB.studq || '').toLowerCase();
-    const shown = s.filter(x => !q || (x.name + ' ' + x.matric + ' ' + x.class_name + ' ' + x.department + ' ' + x.parents.map(p => p.name).join(' ')).toLowerCase().includes(q));
-    if (uni) return head + uniStudents(s, shown, editing);
-    return head + `<div class='sbar'><span class='sub'>${s.length} students · ${s.filter(x => !x.class_name).length} without a class</span><input class='ssearch' type='search' placeholder='Search students' value='${E(TAB.studq || '')}' data-studq aria-label='Search students'></div>
-<div class='card stable'>${shown.length ? `<table class='tb'><thead><tr><th>Student</th><th>Admission no.</th><th>Class</th><th>Parents</th></tr></thead><tbody>${shown.map(x => `<tr><td><b>${E(x.name)}</b><div class='sub'>${E(x.email)}</div></td><td>${E(x.matric)}</td><td>${x.class_name ? E(x.class_name) : `<span class='sub'>None</span>`}</td><td>${x.parents.map(p => `<div>${E(p.name)} <span class='sub'>${E(p.relation)}${p.phone ? ' · ' + E(p.phone) : ''}</span>${editing ? ` <button class='slink' data-punlink='${p.id}:${x.id}' aria-label='Unlink ${E(p.name)}'>Unlink</button>` : ''}</div>`).join('') || `<span class='sub'>None linked</span>`}</td></tr>`).join('')}</tbody></table>` : empty('No students match.')}</div>`;
+    const q = (TAB.studq || '').toLowerCase(), g = TAB.studg || '';
+    const placeOf = x => uni ? (x.department ? `${x.department} ${x.level ? x.level + 'L' : ''}` : '') : x.class_name;
+    const groups = [...new Set(s.map(placeOf).filter(Boolean))].sort();
+    const shown = s.filter(x => (!g || (g === '-' ? !placeOf(x) : placeOf(x) === g))
+        && (!q || (x.name + ' ' + x.email + ' ' + x.matric + ' ' + placeOf(x) + ' ' + x.parents.map(p => p.name).join(' ')).toLowerCase().includes(q)));
+    const unplaced = s.filter(x => !placeOf(x)).length, off = s.filter(x => x.status === 'Disabled').length;
+    const status = x => x.status === 'Disabled' ? ' ' + pill('Switched off', 'bad') : uni && x.academic_status && x.academic_status !== 'Active' ? ' ' + pill(x.academic_status, x.academic_status === 'Graduated' ? 'ok' : 'wait') : '';
+    return head + `<div class='sbar stud-bar'><input class='ssearch' type='search' placeholder='Search name, email, ${uni ? 'matric no.' : 'admission no.'} or parent' value='${E(TAB.studq || '')}' data-studq aria-label='Search students'>
+<select class='ssearch stud-g' data-studg aria-label='${uni ? 'Department and level' : 'Class'}'><option value=''>${uni ? 'All departments and levels' : 'All classes'}</option>${groups.map(x => `<option${g === x ? ' selected' : ''}>${E(x)}</option>`).join('')}${unplaced ? `<option value='-'${g === '-' ? ' selected' : ''}>${uni ? 'No department' : 'No class'} (${unplaced})</option>` : ''}</select>
+<span class='sub'>${shown.length === s.length ? plural(s.length, 'student') : `${shown.length} of ${s.length}`}${off ? ` · ${off} switched off` : ''}</span></div>
+<div class='card stable'>${shown.length ? `<table class='tb stud-t'><thead><tr><th>Student</th><th>${uni ? 'Matric no.' : 'Admission no.'}</th><th>${uni ? 'Department · level' : W('Class')}</th><th>${W('Parent')}s</th><th></th></tr></thead><tbody>${shown.map(x => `<tr class='sclick${x.status === 'Disabled' ? ' stud-off' : ''}' data-stopen='${x.id}' tabindex='0'><td><b>${E(x.name)}</b>${status(x)}<div class='sub'>${E(x.email)}</div></td><td>${E(x.matric) || `<span class='sub'>None</span>`}</td><td>${placeOf(x) ? E(placeOf(x)) : `<span class='sub'>Not set</span>`}</td><td>${x.parents.length ? x.parents.map(p => E(p.name)).join(', ') : `<span class='sub'>None linked</span>`}</td><td class='ar'>${icon('right', 16)}</td></tr>`).join('')}</tbody></table>`
+        : empty(s.length ? 'No students match.' : editing ? 'No students yet. Add them one at a time or import a CSV.' : 'No students yet.')}</div>`;
 };
 
-function uniStudents(s, shown, editing) {
-    const st = x => x.academic_status === 'Active' ? '' : ' ' + pill(x.academic_status, x.academic_status === 'Probation' ? 'bad' : x.academic_status === 'Graduated' ? 'ok' : 'wait');
-    return `<div class='sbar'><span class='sub'>${plural(s.length, 'student')} · ${s.filter(x => !x.department).length} without a department</span><input class='ssearch' type='search' placeholder='Search name, matric no., department' value='${E(TAB.studq || '')}' data-studq aria-label='Search students'></div>
-<div class='card stable'>${shown.length ? `<table class='tb'><thead><tr><th>Student</th><th>Matric no.</th><th>Department</th><th>Level</th><th>Sponsors</th><th></th></tr></thead><tbody>${shown.map(x => `<tr><td><b>${E(x.name)}</b>${st(x)}<div class='sub'>${E(x.email)}</div></td><td>${E(x.matric) || `<span class='sub'>None</span>`}</td><td>${x.department ? E(x.department) + `<div class='sub'>${E(x.faculty)}</div>` : `<span class='sub'>Not set</span>`}</td><td>${x.level ? E(x.level) + 'L' : ''}</td><td>${x.parents.map(p => `<div>${E(p.name)} <span class='sub'>${E(p.relation)}</span>${editing ? ` <button class='slink' data-punlink='${p.id}:${x.id}' aria-label='Unlink ${E(p.name)}'>Unlink</button>` : ''}</div>`).join('') || `<span class='sub'>None</span>`}</td><td class='ar'><span class='row' style='gap:6px;justify-content:flex-end'>${can('results') ? `<button class='btn sm' data-utrans='${x.id}'>Results</button>` : ''}${editing ? `<button class='btn sm' data-uprof='${x.id}'>Edit</button>` : ''}</span></td></tr>`).join('')}</tbody></table>` : empty('No students match.')}</div>`;
+// One student: their details, parents and account actions in one place.
+function studentPanel(x) {
+    const uni = UNI(), editing = can('students', 'edit');
+    const place = uni ? [x.department, x.level && x.level + ' level'].filter(Boolean).join(' · ') : x.class_name;
+    return `<div class='stud-h'><div class='sst-av'>${E(initialsOf(x.name))}</div><div><h2>${E(x.name)}</h2><p class='sub'>${E(x.email)}${x.matric ? ' · ' + E(x.matric) : ''}${place ? ' · ' + E(place) : ''}</p></div>${x.status === 'Disabled' ? pill('Switched off', 'bad') : pill('Active', 'ok')}</div>
+${editing ? (uni ? profileFormBody(x) : classMoveForm(x)) : ''}
+<h3 class='sfh'>${W('Parent')}s</h3><div class='stud-ps'>${x.parents.map(p => `<div class='sline'><span><b>${E(p.name)}</b> <span class='sub'>${E(p.relation)} · ${E(p.email)}${p.phone ? ' · ' + E(p.phone) : ''}</span></span>${editing ? `<button class='slink' data-punlink='${p.id}:${x.id}'>Unlink</button>` : ''}</div>`).join('') || `<p class='sub'>No ${W('parent')} linked yet.${editing ? ` Use “Add ${W('parent')}” on the Students page.` : ''}</p>`}</div>
+<div class='sform-foot stud-acts'>${uni && can('results') ? `<button class='btn' data-utrans='${x.id}'>Results</button>` : ''}${editing ? `<button class='btn' data-pwreset='${x.id}' data-who='${E(x.name)}'>Reset password</button><button class='btn ${x.status === 'Disabled' ? '' : 'danger'}' data-ststatus='${x.id}:${x.status === 'Disabled' ? 'Active' : 'Disabled'}'>${x.status === 'Disabled' ? 'Switch account back on' : 'Switch account off'}</button>` : ''}</div>`;
 }
 
-function profileForm(x) {
+function classMoveForm(x) {
+    const k = (SC.dir || {}).classes || [];
+    return `<form class='sform' data-uprofsave='${x.id}'><div class='sgrid'>${fieldHtml({ key: 'matric', label: 'Admission number' }, x.matric)}
+<label class='fl'>${W('Class')}<select name='class_id'><option value=''>No ${W('class')}</option>${k.map(c => `<option value='${c.id}'${c.id === x.class_id ? ' selected' : ''}>${E(c.name)}</option>`).join('')}</select></label></div>
+<div class='sform-foot'><button class='btn p' type='submit'>Save</button></div></form>`;
+}
+
+function newStudentForm() {
+    const dir = SC.dir || {}, uni = UNI();
+    return `<h2>Add a student</h2><p class='sub'>They get an email with a temporary password and choose their own when they first sign in. If email isn't working, you'll see the password here to pass on.</p>
+<form class='sform' data-stsave><div class='sgrid'>${fieldHtml({ key: 'name', label: 'Full name', required: true })}${fieldHtml({ key: 'email', label: 'Email', required: true })}
+${uni ? `<label class='fl'>Department<select name='department' required><option value=''>Choose…</option>${(dir.departments || []).map(d => `<option>${E(d.name)}</option>`).join('')}</select></label>
+${fieldHtml({ key: 'level', label: 'Level', type: 'select', options: ['100', '200', '300', '400', '500', '600', '700', '800'], required: true }, '100')}`
+        : `<label class='fl'>${W('Class')} <span class='opt'>optional</span><select name='class_id'><option value=''>None yet</option>${(dir.classes || []).map(c => `<option value='${c.id}'>${E(c.name)}</option>`).join('')}</select></label>`}
+${fieldHtml({ key: 'matric', label: `${uni ? 'Matric' : 'Admission'} number (leave empty to number automatically)` })}</div>
+${uni && !(dir.departments || []).length ? `<p class='sub'>Add departments on the Course catalogue page first.</p>` : ''}
+<div class='sform-foot'><button class='btn p' type='submit'>Create student account</button></div></form>`;
+}
+
+const importStudentsForm = () => `<h2>Import students</h2><p class='sub'>A CSV with a header row. Columns: <b>name</b>, <b>email</b>, ${UNI() ? '<b>department</b>, <b>level</b>' : '<b>class</b> (optional, must match a class name)'}, and <b>matric</b> (optional). Each student is emailed a temporary password.</p>
+<form class='sform' data-stimport><input type='file' accept='.csv,text/csv' data-stfile><textarea class='ans' name='csv' rows='8' placeholder='${UNI() ? 'name,email,department,level\nAda Obi,ada@example.com,Computer Science,100' : 'name,email,class\nAda Obi,ada@example.com,JSS 1A'}'></textarea>
+<div class='sform-foot'><button class='btn p' type='submit'>Import</button></div></form>`;
+
+function exportStudents() {
+    const s = SC.students || [], uni = UNI();
+    const cols = uni ? ['name', 'email', 'matric', 'department', 'level', 'academic_status', 'status'] : ['name', 'email', 'matric', 'class_name', 'status'];
+    const cell = v => /[",\n]/.test(v = String(v ?? '')) ? `"${v.replace(/"/g, '""')}"` : v;
+    const csv = [[...cols, 'parents'].join(','), ...s.map(x => [...cols.map(k => cell(x[k])), cell(x.parents.map(p => `${p.name} <${p.email}>`).join('; '))].join(','))].join('\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    a.download = 'students.csv';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+function profileFormBody(x) {
     const dir = SC.dir || {};
-    return `<h2>${E(x.name)}</h2><p class='sub'>${E(x.email)}. Changing the department or level moves the student into that level group.</p><form class='sform' data-uprofsave='${x.id}'><div class='sgrid'>
+    return `<p class='sub'>Changing the department or level moves the student into that level group.</p><form class='sform' data-uprofsave='${x.id}'><div class='sgrid'>
 ${fieldHtml({ key: 'matric', label: 'Matric number' }, x.matric)}
 <label class='fl'>Department<select name='department'><option value=''>Choose…</option>${(dir.departments || []).map(d => `<option${d.name === x.department ? ' selected' : ''}>${E(d.name)}</option>`).join('')}</select></label>
 ${fieldHtml({ key: 'level', label: 'Level', type: 'select', options: ['100', '200', '300', '400', '500', '600', '700', '800'] }, x.level)}
@@ -89,7 +133,7 @@ ${fieldHtml({ key: 'starts_on', label: 'Starts', type: 'date' }, t ? t.starts_on
 
 function parentForm() {
     const dir = SC.dir || {};
-    return `<h2>Add a ${W('parent')}</h2><p class='sub'>${UNI() ? 'Sponsors sign in to pay fees and follow results and CGPA. If the email already has a sponsor account, the student is added to it.' : 'Parents sign in to pay fees, see attendance and read report cards. If the email already has a parent account, the child is added to it.'}</p>
+    return `<h2>Add a ${W('parent')}</h2><p class='sub'>${UNI() ? 'Parents (or other sponsors) sign in to pay fees and follow results and CGPA. If the email already has a parent account, the student is added to it.' : 'Parents sign in to pay fees, see attendance and read report cards. If the email already has a parent account, the child is added to it.'}</p>
 <form class='sform' data-psave><div class='sgrid'>${fieldHtml({ key: 'name', label: 'Full name', required: true })}${fieldHtml({ key: 'email', label: 'Email', required: true })}${fieldHtml({ key: 'phone', label: 'Phone' })}
 ${fieldHtml({ key: 'relation', label: 'Relation', type: 'select', options: ['Mother', 'Father', 'Guardian', 'Sponsor'] }, 'Mother')}</div>
 <h3 class='sfh'>Children</h3><input class='ssearch' type='search' placeholder='Filter' data-kfilter aria-label='Filter students' style='margin:8px 0'><div class='kpick'>${(dir.students || []).map(s => `<label class='kp'><input type='checkbox' name='ch-${s.id}'><span>${E(s.name)}</span><span class='sub'>${E(s.class_name || '')}</span></label>`).join('')}</div>
@@ -110,9 +154,21 @@ document.addEventListener('click', async e => {
         openModal(termForm(x ? (SC.terms || []).find(k => k.id === x.dataset.topen) : null));
         return;
     }
-    if (x = t.closest('[data-uprof]')) {
+    if (x = t.closest('[data-stopen]')) {
         await needDir();
-        openModal(profileForm((SC.students || []).find(s => s.id === x.dataset.uprof)), true);
+        const st = (SC.students || []).find(s => s.id === x.dataset.stopen);
+        if (st) openModal(studentPanel(st), true);
+        return;
+    }
+    if (t.closest('[data-stnew]')) { await needDir(); openModal(newStudentForm(), true); return; }
+    if (t.closest('[data-simp]')) { openModal(importStudentsForm(), true); return; }
+    if (t.closest('[data-sexp]')) { exportStudents(); return; }
+    if (x = t.closest('[data-ststatus]')) {
+        const [id, status] = x.dataset.ststatus.split(':');
+        if (status === 'Disabled' && !confirm('Switch this account off? They are signed out at once and cannot sign in until you switch it back on. Their records stay.')) return;
+        if (await attempt(() => api.post(`/api/school/accounts/${id}/status`, { status }), { success: status === 'Disabled' ? 'Account switched off' : 'Account switched back on' })) {
+            closeModal(); drop('students'); redrawSchool('sstud');
+        }
         return;
     }
     if (t.closest('[data-upromote]')) {
@@ -158,13 +214,26 @@ document.addEventListener('submit', async e => {
         e.preventDefault();
         const v = formValues(f), id = f.dataset.tsave;
         if (await attempt(() => id ? api.put('/api/school/terms/' + id, v) : api.post('/api/school/terms', v), { success: W('Term') + ' saved' })) {
-            closeModal(); drop('terms', 'overview'); redrawSchool('sstud');
+            closeModal(); drop('terms', 'overview', 'sdash', 'ureg', 'myfees'); redrawSchool(currentPage);
         }
     } else if (f = e.target.closest('[data-uprofsave]')) {
         e.preventDefault();
         if (await attempt(() => api.put(`/api/school/students/${f.dataset.uprofsave}/profile`, formValues(f)), { success: 'Saved' })) {
             closeModal(); drop('students', 'classes', 'dir'); redrawSchool('sstud');
         }
+    } else if (f = e.target.closest('[data-stsave]')) {
+        e.preventDefault();
+        const r = await attempt(() => api.post('/api/school/students', formValues(f)));
+        if (r) { closeModal(); shownPassword(r, r.name); drop('students', 'classes', 'dir'); redrawSchool('sstud'); }
+    } else if (f = e.target.closest('[data-stimport]')) {
+        e.preventDefault();
+        const r = await attempt(() => api.post('/api/school/students/import', { csv: formValues(f).csv }));
+        if (!r) return;
+        drop('students', 'classes', 'dir'); redrawSchool('sstud');
+        const notEmailed = r.created.filter(c => !c.emailed);
+        openModal(`<h2>${plural(r.created.length, 'student')} added</h2>${r.skipped.length ? `<p class='sub'>${plural(r.skipped.length, 'row')} skipped:</p><div class='stud-skip'>${r.skipped.slice(0, 30).map(x => `<div class='sline'><span>${E(x.name || '(no name)')}</span><span class='sub'>${E(x.problem)}</span></div>`).join('')}</div>` : ''}
+${notEmailed.length ? `<p>Email isn't working, so share these temporary passwords yourself. They choose a new one at first sign-in. This list is shown only once.</p><div class='stud-skip'>${notEmailed.map(c => `<div class='sline'><span>${E(c.name)} <span class='sub'>${E(c.email)}</span></span><code>${E(c.temporary_password)}</code></div>`).join('')}</div>` : r.created.length ? `<p class='sub'>Each student has been emailed their sign-in details.</p>` : ''}
+<div class='sform-foot'><button class='btn p' data-mclose>Done</button></div>`, true);
     } else if (f = e.target.closest('[data-psave]')) {
         e.preventDefault();
         const v = formValues(f);
@@ -186,5 +255,14 @@ document.addEventListener('input', e => {
         TAB.studq = e.target.value;
         clearTimeout(e.target._t);
         e.target._t = setTimeout(() => { redrawSchool('sstud'); const s = $('[data-studq]'); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }, 250);
+    }
+});
+
+document.addEventListener('change', e => {
+    if (e.target.matches('[data-studg]')) { TAB.studg = e.target.value; redrawSchool('sstud'); }
+    if (e.target.matches('[data-stfile]') && e.target.files[0]) {
+        const r = new FileReader(), t = e.target;
+        r.onload = () => { t.closest('form').querySelector('[name=csv]').value = r.result; };
+        r.readAsText(t.files[0]);
     }
 });

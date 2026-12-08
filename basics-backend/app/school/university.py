@@ -139,7 +139,7 @@ def course_code(value) -> str:
 def _course_out(r: dict, names: dict, extra: dict | None = None) -> dict:
     return {"id": r["id"], "code": r["code"], "title": r["title"], "units": r["units"], "department": r["department"],
             "level": r["level"], "semester": r["semester"], "kind": r["kind"], "lecturer_id": r["lecturer_id"],
-            "lecturer": names.get(r["lecturer_id"], ""), **(extra or {})}
+            "lecturer": names.get(r["lecturer_id"], ""), "space_id": r.get("lms_course_id"), **(extra or {})}
 
 
 def list_courses(db: Database, ctx: Ctx, *, department: str = "", level: str = "", semester: str = "",
@@ -219,6 +219,9 @@ def save_course(db: Database, ctx: Ctx, course_id: str | None, data: dict) -> di
                         body=f"{code} {title} ({units} units) is assigned to you. Enter its scores under Results.", kind="info")
         audit(c, org_id, ctx.user_id, "course_saved", f"{code} {title}")
         row = c.one("SELECT * FROM academic_courses WHERE id = ?", (course_id,))
+        if row["lecturer_id"] or row["lms_course_id"]:
+            ensure_space(c, org_id, row)
+            row = c.one("SELECT * FROM academic_courses WHERE id = ?", (course_id,))
         names = _names(c, org_id)
     return _course_out(row, names)
 
@@ -342,18 +345,52 @@ def _reg_rows(c: Conn, term_id: str, student_id: str) -> list[dict]:
                    (term_id, student_id))
 
 
+def _hod_reach(c: Conn, ctx: Ctx, department: str) -> bool:
+    """Head of Department or above (Dean, Senate/DVC, admin) for this department's courses."""
+    if ctx.role == "admin":
+        return True
+    return REACH_RANK[P.widest_scope(c, ctx, "courses", P.APPROVE, department or "")] >= REACH_RANK["department"]
+
+
+def _hods_of(c: Conn, org_id: str, department: str) -> list[str]:
+    """Staff whose roles can approve this department's courses at department level or wider."""
+    out = []
+    for u in c.query("SELECT DISTINCT u.id, u.role FROM users u JOIN staff_roles sr ON sr.user_id = u.id "
+                     "WHERE u.organization_id = ? AND u.status = 'Active'", (org_id,)):
+        ctx = Ctx(user_id=u["id"], org_id=org_id, role=u["role"], name="", email="")
+        if _hod_reach(c, ctx, department):
+            out.append(u["id"])
+    return out[:10]
+
+
+def _auto_carryovers(c: Conn, org_id: str, term: dict, student_id: str, info: dict) -> None:
+    """Failed courses offered this semester are registered for the student first, waiting for approval."""
+    if info.get("academic_status") not in ("Active", "Probation"):
+        return
+    semester = semester_of(term)
+    have = {r["course_id"] for r in _reg_rows(c, term["id"], student_id)}
+    for cid in _carryover_ids(c, org_id, student_id):
+        if cid in have:
+            continue
+        if c.scalar("SELECT semester FROM academic_courses WHERE id = ?", (cid,)) not in (semester, "Both"):
+            continue
+        c.execute("INSERT INTO course_registrations (id, organization_id, term_id, student_id, course_id, carryover, status, created_at) "
+                  "VALUES (?, ?, ?, ?, ?, 1, 'pending', ?)", (new_id(), org_id, term["id"], student_id, cid, iso()))
+
+
 def registration(db: Database, ctx: Ctx, student_id: str | None = None, term_id: str | None = None) -> dict:
     org_id = require_school(ctx)
     student_id = student_id or (ctx.user_id if ctx.role == "student" else None)
     if not student_id:
         raise bad_request("Choose a student.")
-    with db.reader() as c:
+    with db.tx() as c:
         _uni(c, org_id)
         _may_see_student(c, ctx, student_id, "courses")
         cfg = I.config(c, org_id)
         term = current_term(c, org_id, term_id)
         info = _student_info(c, org_id, student_id)
         semester = semester_of(term)
+        _auto_carryovers(c, org_id, term, student_id, info)
         regs = _reg_rows(c, term["id"], student_id)
         carry = _carryover_ids(c, org_id, student_id)
         taken = {r["course_id"] for r in regs}
@@ -443,8 +480,23 @@ def save_registration(db: Database, ctx: Ctx, student_id: str | None, course_ids
                       (new_id(), org_id, term["id"], student_id, cid, 1 if cid in carry else 0,
                        "approved" if approver else "pending", ctx.user_id if approver else None, iso()))
         units = sum(x["units"] for x in courses.values())
-        if units > cfg["max_units"]:
-            raise bad_request(f"That is {units} units; the most allowed in a semester is {cfg['max_units']}.")
+        over = units > cfg["max_units"]
+        if over and not self_service and not _hod_reach(c, ctx, info["department"]):
+            raise bad_request(f"That is {units} units; over the limit of {cfg['max_units']}. Only the Head of Department can approve that.")
+        if over and self_service:
+            warnings.append(f"{units} units is over the limit of {cfg['max_units']}. Your Head of Department will approve it "
+                            f"or drop some courses with you.")
+            notify_many(c, org_id=org_id, user_ids=_hods_of(c, org_id, info["department"]),
+                        title="Course load over the limit",
+                        body=f"{info['name']} ({info['matric'] or info['department']}) registered {units} units "
+                             f"(limit {cfg['max_units']}). Approve it or drop courses.", kind="warning")
+        # carryovers come first: a student cannot leave out a failed course that is offered this semester
+        if self_service:
+            offered_carry = [x for x in carry if x not in courses and c.scalar(
+                "SELECT semester FROM academic_courses WHERE id = ?", (x,)) in (semester, "Both")]
+            if offered_carry:
+                codes = [c.scalar("SELECT code FROM academic_courses WHERE id = ?", (x,)) for x in offered_carry]
+                raise bad_request(f"Carryover courses must stay registered: {', '.join(codes)}. Ask your Head of Department to drop one.")
         if courses and units < cfg["min_units"]:
             warnings.append(f"{units} units is below the usual minimum of {cfg['min_units']}.")
         missing_carry = [x for x in carry if x not in courses and c.scalar(
@@ -456,6 +508,7 @@ def save_registration(db: Database, ctx: Ctx, student_id: str | None, course_ids
                         body=f"{info['name']} ({info['matric'] or info['department']}) registered {len(courses)} courses, {units} units.",
                         kind="info")
         audit(c, org_id, ctx.user_id, "courses_registered", f"{info['name']}: {len(courses)} courses, {units} units")
+        after_registration_change(c, org_id, term["id"], student_id)
     out = registration(db, ctx, student_id, term_id)
     out["warnings"] = warnings
     return out
@@ -469,6 +522,7 @@ def registration_queue(db: Database, ctx: Ctx, term_id: str | None = None) -> li
         P.need(c, ctx, "courses", P.APPROVE)
         term = current_term(c, org_id, term_id)
         allowed = P.students_in_scope(c, ctx, "courses", P.APPROVE)
+        cfg = I.config(c, org_id)
         rows = c.query("SELECT r.student_id, u.name, u.matric, u.department, u.level, ac.code, ac.units, r.status, r.carryover "
                        "FROM course_registrations r JOIN users u ON u.id = r.student_id JOIN academic_courses ac ON ac.id = r.course_id "
                        "WHERE r.term_id = ? AND r.organization_id = ? AND r.status <> 'rejected' ORDER BY u.name, ac.code",
@@ -483,7 +537,8 @@ def registration_queue(db: Database, ctx: Ctx, term_id: str | None = None) -> li
         s["units"] += r["units"]
         s["pending"] += r["status"] == "pending"
         s["courses"].append({"code": r["code"], "units": r["units"], "status": r["status"], "carryover": bool(r["carryover"])})
-    return [s for s in out.values() if s["pending"]]
+    limit = cfg["max_units"]
+    return [{**s, "max_units": limit, "over": s["units"] > limit} for s in out.values() if s["pending"]]
 
 
 def decide_registration(db: Database, ctx: Ctx, student_id: str, decision: str, note: str = "",
@@ -502,8 +557,8 @@ def decide_registration(db: Database, ctx: Ctx, student_id: str, decision: str, 
         if decision == "rejected" and not text(note, 300):
             raise bad_request("Say why, so the student knows what to change.")
         units = sum(r["units"] for r in _reg_rows(c, term["id"], student_id) if r["status"] != "rejected")
-        if decision == "approved" and units > cfg["max_units"]:
-            raise conflict(f"{units} units is over the limit of {cfg['max_units']}.")
+        if decision == "approved" and units > cfg["max_units"] and not _hod_reach(c, ctx, _student_info(c, org_id, student_id)["department"]):
+            raise conflict(f"{units} units is over the limit of {cfg['max_units']}. Only the Head of Department can approve that.")
         c.execute("UPDATE course_registrations SET status = ?, decided_by = ?, note = ? WHERE term_id = ? AND student_id = ? "
                   "AND status = 'pending'", (decision, ctx.user_id, text(note, 300), term["id"], student_id))
         notify_many(c, org_id=org_id, user_ids=[student_id],
@@ -512,7 +567,57 @@ def decide_registration(db: Database, ctx: Ctx, student_id: str, decision: str, 
                           if decision == "approved" else f"Please change your registration: {text(note, 300)}"),
                     kind="success" if decision == "approved" else "warning")
         audit(c, org_id, ctx.user_id, "registration_" + decision, f"{student_id}: {len(regs)} courses")
+        after_registration_change(c, org_id, term["id"], student_id)
     return registration(db, ctx, student_id, term_id)
+
+
+def ensure_space(c: Conn, org_id: str, course: dict) -> str:
+    """The teaching space (notes, lectures, tests, submissions) of a catalogue course.
+
+    Created on first need with the same code and title, owned by the course's lecturer, and
+    linked both ways, so tests marked there can count towards the course's CA score."""
+    from app.core import security
+
+    space = None
+    if course.get("lms_course_id"):
+        space = c.one("SELECT * FROM courses WHERE id = ? AND organization_id = ?", (course["lms_course_id"], org_id))
+    if not space:
+        space = c.one("SELECT * FROM courses WHERE organization_id = ? AND code = ?", (org_id, course["code"]))
+    if not space:
+        space_id = new_id()
+        prefix = "".join(ch for ch in course["code"] if ch.isalnum())[:4] or "CRS"
+        while True:
+            join = security.join_code(prefix)
+            if not c.one("SELECT id FROM courses WHERE join_code = ?", (join,)):
+                break
+        c.execute("INSERT INTO courses (id, organization_id, code, title, instructor_id, join_code, status, created_at) "
+                  "VALUES (?, ?, ?, ?, ?, ?, 'Published', ?)",
+                  (space_id, org_id, course["code"], course["title"], course.get("lecturer_id"), join, iso()))
+        space = {"id": space_id, "instructor_id": course.get("lecturer_id"), "title": course["title"]}
+    elif course.get("lecturer_id") and space.get("instructor_id") != course["lecturer_id"]:
+        c.execute("UPDATE courses SET instructor_id = ? WHERE id = ?", (course["lecturer_id"], space["id"]))
+    if course.get("lms_course_id") != space["id"]:
+        c.execute("UPDATE academic_courses SET lms_course_id = ? WHERE id = ?", (space["id"], course["id"]))
+    return space["id"]
+
+
+def sync_enrolments(c: Conn, org_id: str, term_id: str, student_id: str) -> None:
+    """Approved registrations put the student in each course's teaching space."""
+    for row in c.query("SELECT ac.* FROM course_registrations r JOIN academic_courses ac ON ac.id = r.course_id "
+                       "WHERE r.term_id = ? AND r.student_id = ? AND r.status = 'approved'", (term_id, student_id)):
+        space = ensure_space(c, org_id, row)
+        if not c.one("SELECT 1 AS ok FROM enrollments WHERE course_id = ? AND user_id = ?", (space, student_id)):
+            c.execute("INSERT INTO enrollments (course_id, user_id, created_at) VALUES (?, ?, ?)", (space, student_id, iso()))
+
+
+def after_registration_change(c: Conn, org_id: str, term_id: str, student_id: str) -> None:
+    """Keep the student's invoice (per-unit and per-course fees) and course spaces in step."""
+    from app.school.money import _refresh_lines
+
+    inv = c.one("SELECT id FROM invoices WHERE term_id = ? AND student_id = ?", (term_id, student_id))
+    if inv:
+        _refresh_lines(c, inv["id"])
+    sync_enrolments(c, org_id, term_id, student_id)
 
 
 # ---------------------------------------------------------------- score sheets
@@ -583,6 +688,7 @@ def course_sheet(db: Database, ctx: Ctx, course_id: str, term_id: str | None = N
         editor = _is_editor(c, ctx, course)
         reach = _reach(c, ctx, course["department"])
         names = _names(c, org_id)
+        tests, test_avg = _space_tests(c, course, [s["id"] for s in students])
     stage = sheet["stage"]
     history = loads(sheet["history_json"], [])
     last_by = history[-1]["by_id"] if history else None
@@ -595,7 +701,7 @@ def course_sheet(db: Database, ctx: Ctx, course_id: str, term_id: str | None = N
         rate = rates.get(s["id"])
         rows.append({"id": s["id"], "name": s["name"], "matric": s["matric"] or "", "carryover": bool(s["carryover"]),
                      "ca": r.get("ca_score"), "exam": r.get("exam_score"), "total": r.get("total"), "grade": r.get("grade", ""),
-                     "point": r.get("grade_point"), "attendance": rate,
+                     "point": r.get("grade_point"), "attendance": rate, "tests": test_avg.get(s["id"]),
                      "eligible": rate is None or rate >= cfg["min_attendance"]})
     totals = [r["total"] for r in rows if r["total"] is not None]
     dist: dict[str, int] = {}
@@ -612,7 +718,60 @@ def course_sheet(db: Database, ctx: Ctx, course_id: str, term_id: str | None = N
             "can_edit": editor and stage == "draft", "can_submit": editor and stage == "draft" and bool(rows),
             "can_approve": can_approve, "can_return": stage != "draft" and (
                 REACH_RANK[reach] >= REACH_RANK[needed or "school"] or (stage == "submitted" and REACH_RANK[reach] >= 1)),
-            "approves_as": {"submitted": "HoD", "department": "Dean", "faculty": "Senate"}.get(stage, "")}
+            "approves_as": {"submitted": "HoD", "department": "Dean", "faculty": "Senate"}.get(stage, ""),
+            "space_id": course.get("lms_course_id"), "space_tests": tests}
+
+
+def _space_tests(c: Conn, course: dict, student_ids: list[str], only: list[str] | None = None) -> tuple[list[dict], dict]:
+    """Tests in the course's teaching space, and each student's average mark on them (0-100).
+
+    A test counts once it has been published; a student with no marked submission for a
+    counted test scores 0 on it, as with a missed test in class."""
+    if not course.get("lms_course_id"):
+        return [], {}
+    tests = c.query("SELECT id, title, kind, status, due_at FROM tests WHERE course_id = ? AND status <> 'Draft' ORDER BY created_at",
+                    (course["lms_course_id"],))
+    if only is not None:
+        tests = [t for t in tests if t["id"] in set(only)]
+    if not tests or not student_ids:
+        return [{"id": t["id"], "title": t["title"], "kind": t["kind"], "marked": 0} for t in tests], {}
+    marks: dict[str, dict[str, float]] = {}
+    marked: dict[str, int] = {}
+    ids = [t["id"] for t in tests]
+    holes = ",".join("?" * len(ids))
+    for r in c.query(f"SELECT test_id, student_id, MAX(score * 1.0 / max_score) AS pct FROM submissions "
+                     f"WHERE test_id IN ({holes}) AND status = 'Graded' AND score IS NOT NULL AND max_score > 0 "
+                     f"GROUP BY test_id, student_id", tuple(ids)):
+        marks.setdefault(r["student_id"], {})[r["test_id"]] = max(0.0, min(1.0, float(r["pct"])))
+        marked[r["test_id"]] = marked.get(r["test_id"], 0) + 1
+    avg = {sid: round(100 * sum(marks.get(sid, {}).get(t, 0.0) for t in ids) / len(ids), 1) for sid in student_ids}
+    return [{"id": t["id"], "title": t["title"], "kind": t["kind"], "marked": marked.get(t["id"], 0)} for t in tests], avg
+
+
+def fill_ca_from_tests(db: Database, ctx: Ctx, course_id: str, test_ids: list, term_id: str | None = None) -> dict:
+    """Set every registered student's CA score from their average on the chosen tests, scaled to the
+    CA maximum (e.g. 80% average with CA out of 30 gives 24). Exam scores are kept."""
+    org_id = org_of(ctx)
+    with db.reader() as c:
+        _uni(c, org_id)
+        course = _course(c, org_id, course_id)
+        if not _is_editor(c, ctx, course):
+            raise forbidden("Only the course lecturer or the department's exam officer enters these scores.")
+        term = current_term(c, org_id, term_id)
+        cfg = I.config(c, org_id)
+        students = _course_students(c, term["id"], course_id)
+        chosen = [str(t) for t in (test_ids or [])]
+        tests, avg = _space_tests(c, course, [s["id"] for s in students], chosen or None)
+        if not tests:
+            raise bad_request("There are no published tests in this course's space to count yet.")
+        existing = {r["student_id"]: r for r in c.query("SELECT * FROM course_results WHERE term_id = ? AND course_id = ?",
+                                                        (term["id"], course_id))}
+    rows = [{"id": s["id"], "ca": round(avg.get(s["id"], 0.0) * cfg["ca_max"] / 100, 1),
+             "exam": (existing.get(s["id"]) or {}).get("exam_score")} for s in students]
+    out = save_course_scores(db, ctx, course_id, rows, term["id"])
+    with db.tx() as c:
+        audit(c, org_id, ctx.user_id, "ca_from_tests", f"{course['code']}: {len(tests)} tests, {len(rows)} students")
+    return out
 
 
 def _score(value, maximum: float, label: str) -> float | None:
@@ -901,7 +1060,11 @@ def my_academics(db: Database, ctx: Ctx, student_id: str | None = None) -> dict:
                 if r["status"] != "approved":
                     continue
                 rate = _att_rates(c, term["id"], r["course_id"]).get(student_id)
-                att.append({"code": r["code"], "title": r["title"], "rate": rate})
+                course = _course(c, org_id, r["course_id"])
+                tests, avg = _space_tests(c, course, [student_id])
+                att.append({"course_id": r["course_id"], "code": r["code"], "title": r["title"], "units": course["units"],
+                            "rate": rate, "tests": len(tests), "test_average": avg.get(student_id) if tests else None,
+                            "space_id": course.get("lms_course_id")})
         cfg = I.config(c, org_id)
     return {"student": info, **rec, "attendance": att, "min_attendance": cfg["min_attendance"],
             "term": f"{term['session']} {term['name']}" if term else ""}

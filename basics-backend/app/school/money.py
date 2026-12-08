@@ -40,11 +40,16 @@ def list_fee_items(db: Database, ctx: Ctx, term_id: str | None = None) -> dict:
     with db.reader() as c:
         P.need(c, ctx, "fees")
         term = current_term(c, org_id, term_id)
-        rows = c.query("SELECT f.*, k.name AS class_name FROM fee_items f LEFT JOIN school_classes k ON k.id = f.class_id "
-                       "WHERE f.term_id = ? AND f.organization_id = ? ORDER BY f.optional, f.name", (term["id"], org_id))
+        rows = c.query("SELECT f.*, k.name AS class_name, ac.code AS course_code, ac.title AS course_title "
+                       "FROM fee_items f LEFT JOIN school_classes k ON k.id = f.class_id "
+                       "LEFT JOIN academic_courses ac ON ac.id = f.course_id "
+                       "WHERE f.term_id = ? AND f.organization_id = ? ORDER BY f.optional, f.basis, f.name", (term["id"], org_id))
     return {"term_id": term["id"], "items": [
         {"id": r["id"], "name": r["name"], "amount": naira(r["amount_kobo"]), "class_id": r["class_id"],
-         "class_name": r["class_name"] or "", "section": r["section"], "optional": bool(r["optional"])} for r in rows]}
+         "class_name": r["class_name"] or "", "section": r["section"], "optional": bool(r["optional"]),
+         "basis": r["basis"], "course_id": r["course_id"],
+         "course": f"{r['course_code']} {r['course_title']}" if r["course_code"] else "",
+         "department": r["department"], "level": r["level"]} for r in rows]}
 
 
 def save_fee_item(db: Database, ctx: Ctx, item_id: str | None, data: dict) -> dict:
@@ -59,21 +64,31 @@ def save_fee_item(db: Database, ctx: Ctx, item_id: str | None, data: dict) -> di
         class_id = data.get("class_id") or None
         if class_id and not c.one("SELECT id FROM school_classes WHERE id = ? AND organization_id = ?", (class_id, org_id)):
             raise bad_request("That class does not exist.")
-        values = (name, amount, class_id, text(data.get("section"), 40), 1 if data.get("optional") else 0)
+        basis = data.get("basis") or "flat"
+        if basis not in ("flat", "per_unit", "course"):
+            raise bad_request("Charge it once, per credit unit, or for one course.")
+        course_id = data.get("course_id") or None
+        if basis == "course":
+            if not course_id or not c.one("SELECT id FROM academic_courses WHERE id = ? AND organization_id = ?", (course_id, org_id)):
+                raise bad_request("Choose the course this fee is for.")
+        else:
+            course_id = None
+        values = (name, amount, class_id, text(data.get("section"), 40), 1 if data.get("optional") else 0,
+                  basis, course_id, text(data.get("department"), 80), text(data.get("level"), 10))
         if item_id:
             if not c.one("SELECT id FROM fee_items WHERE id = ? AND organization_id = ?", (item_id, org_id)):
                 raise not_found("That fee was not found.")
-            c.execute("UPDATE fee_items SET name = ?, amount_kobo = ?, class_id = ?, section = ?, optional = ? WHERE id = ?",
-                      (*values, item_id))
-            # unpaid invoices follow the new amount
-            c.execute("UPDATE invoice_lines SET amount_kobo = ?, label = ? WHERE fee_item_id = ? AND kind = 'fee'",
-                      (amount, name, item_id))
-            for inv in c.query("SELECT DISTINCT invoice_id FROM invoice_lines WHERE fee_item_id = ?", (item_id,)):
-                _recompute(c, inv["invoice_id"])
+            c.execute("UPDATE fee_items SET name = ?, amount_kobo = ?, class_id = ?, section = ?, optional = ?, basis = ?, "
+                      "course_id = ?, department = ?, level = ? WHERE id = ?", (*values, item_id))
+            # open invoices follow the new amount
+            invoices = [r["invoice_id"] for r in c.query("SELECT DISTINCT invoice_id FROM invoice_lines WHERE fee_item_id = ?", (item_id,))]
+            for inv in invoices:
+                _refresh_lines(c, inv)
         else:
             item_id = new_id()
-            c.execute("INSERT INTO fee_items (id, organization_id, term_id, name, amount_kobo, class_id, section, optional, created_at) "
-                      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", (item_id, org_id, term["id"], *values, iso()))
+            c.execute("INSERT INTO fee_items (id, organization_id, term_id, name, amount_kobo, class_id, section, optional, "
+                      "basis, course_id, department, level, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                      (item_id, org_id, term["id"], *values, iso()))
         audit(c, org_id, ctx.user_id, "fee_item_saved", f"{name} {naira(amount)}")
     return {"id": item_id}
 
@@ -111,16 +126,66 @@ def _recompute(c: Conn, invoice_id: str) -> None:
               (total, discount, paid, status, iso(), invoice_id))
 
 
-def _items_for(c: Conn, term_id: str, klass: dict | None) -> list[dict]:
-    items = c.query("SELECT * FROM fee_items WHERE term_id = ? AND optional = 0", (term_id,))
+def _registered_units(c: Conn, term_id: str, student_id: str) -> int:
+    return int(c.scalar("SELECT COALESCE(SUM(ac.units), 0) FROM course_registrations r JOIN academic_courses ac ON ac.id = r.course_id "
+                        "WHERE r.term_id = ? AND r.student_id = ? AND r.status = 'approved'", (term_id, student_id)) or 0)
+
+
+def _charges_for(c: Conn, term_id: str, klass: dict | None, student_id: str) -> list[tuple[dict, int, str]]:
+    """Every compulsory fee this student owes this term, with its amount and invoice label.
+
+    Fees can apply to everyone, a class, a section, a department or a level; and be
+    charged once, per approved credit unit, or only to students registered for one course."""
     out = []
-    for item in items:
+    units = None
+    for item in c.query("SELECT f.*, ac.code AS course_code FROM fee_items f LEFT JOIN academic_courses ac ON ac.id = f.course_id "
+                        "WHERE f.term_id = ? AND f.optional = 0", (term_id,)):
         if item["class_id"] and (not klass or item["class_id"] != klass["id"]):
             continue
         if item["section"] and (not klass or item["section"] != klass["section"]):
             continue
-        out.append(item)
+        if item["department"] and (not klass or (klass.get("department") or "") != item["department"]):
+            continue
+        if item["level"] and (not klass or str(klass.get("level") or "") != item["level"]):
+            continue
+        if item["basis"] == "per_unit":
+            units = _registered_units(c, term_id, student_id) if units is None else units
+            if units:
+                out.append((item, item["amount_kobo"] * units, f"{item['name']} ({units} units)"))
+        elif item["basis"] == "course":
+            if c.one("SELECT 1 AS ok FROM course_registrations WHERE term_id = ? AND student_id = ? AND course_id = ? "
+                     "AND status = 'approved'", (term_id, student_id, item["course_id"])):
+                out.append((item, item["amount_kobo"], f"{item['name']} ({item['course_code']})"))
+        else:
+            out.append((item, item["amount_kobo"], item["name"]))
     return out
+
+
+def _refresh_lines(c: Conn, invoice_id: str) -> bool:
+    """Bring an invoice's fee lines in line with the fee items and the student's registration."""
+    inv = c.one("SELECT id, term_id, student_id, status FROM invoices WHERE id = ?", (invoice_id,))
+    if not inv or inv["status"] == "void":
+        return False
+    klass = class_of(c, inv["student_id"])
+    want = {item["id"]: (amount, label) for item, amount, label in _charges_for(c, inv["term_id"], klass, inv["student_id"])}
+    have = {r["fee_item_id"]: r for r in c.query("SELECT id, fee_item_id, amount_kobo, label FROM invoice_lines "
+                                                   "WHERE invoice_id = ? AND kind = 'fee' AND fee_item_id IS NOT NULL", (invoice_id,))}
+    changed = False
+    for item_id, (amount, label) in want.items():
+        line = have.get(item_id)
+        if not line:
+            c.execute("INSERT INTO invoice_lines (id, invoice_id, kind, label, amount_kobo, fee_item_id, created_at) "
+                      "VALUES (?, ?, 'fee', ?, ?, ?, ?)", (new_id(), invoice_id, label, amount, item_id, iso()))
+            changed = True
+        elif line["amount_kobo"] != amount or line["label"] != label:
+            c.execute("UPDATE invoice_lines SET amount_kobo = ?, label = ? WHERE id = ?", (amount, label, line["id"]))
+            changed = True
+    for item_id, line in have.items():
+        if item_id not in want:   # e.g. dropped a course, or the fee no longer applies
+            c.execute("DELETE FROM invoice_lines WHERE id = ?", (line["id"],))
+            changed = True
+    _recompute(c, invoice_id)
+    return changed
 
 
 def _invoice_number(c: Conn, org_id: str) -> str:
@@ -144,7 +209,6 @@ def generate_invoices(db: Database, ctx: Ctx, term_id: str | None = None, class_
                            "AND u.status = 'Active'" + (" AND k.id = ?" if class_id else ""),
                            (org_id, class_id) if class_id else (org_id,))
         for s in students:
-            klass = class_of(c, s["id"])
             inv = c.one("SELECT id, status FROM invoices WHERE term_id = ? AND student_id = ?", (term["id"], s["id"]))
             if inv and inv["status"] == "void":
                 continue
@@ -155,17 +219,8 @@ def generate_invoices(db: Database, ctx: Ctx, term_id: str | None = None, class_
                 created += 1
             else:
                 inv_id = inv["id"]
-            have = {r["fee_item_id"] for r in c.query("SELECT fee_item_id FROM invoice_lines WHERE invoice_id = ? AND kind = 'fee'", (inv_id,))}
-            added = False
-            for item in _items_for(c, term["id"], klass):
-                if item["id"] in have:
-                    continue
-                c.execute("INSERT INTO invoice_lines (id, invoice_id, kind, label, amount_kobo, fee_item_id, created_at) "
-                          "VALUES (?, ?, 'fee', ?, ?, ?, ?)", (new_id(), inv_id, item["name"], item["amount_kobo"], item["id"], iso()))
-                added = True
-            if added and inv:
+            if _refresh_lines(c, inv_id) and inv:
                 updated += 1
-            _recompute(c, inv_id)
         audit(c, org_id, ctx.user_id, "invoices_generated", f"{term['session']} {term['name']}: {created} new, {updated} updated")
     return {"created": created, "updated": updated}
 
@@ -394,10 +449,7 @@ def receipt(db: Database, ctx: Ctx, payment_id: str) -> dict:
                     (payment_id, ctx.org_id))
         if not pay or pay["status"] != "success":
             raise not_found("That receipt was not found.")
-        if ctx.role == "parent":
-            check_child(c, ctx, pay["student_id"])
-        else:
-            P.check_student(c, ctx, "fees", pay["student_id"])
+        _may_pay(c, ctx, pay["student_id"], viewing=True)
         inv = c.one("SELECT * FROM invoices WHERE id = ?", (pay["invoice_id"],))
         klass = class_of(c, pay["student_id"])
     due = max(0, inv["total_kobo"] - inv["discount_kobo"])
@@ -428,16 +480,44 @@ def _paystack(method: str, path: str, body: dict | None = None) -> dict:
     return data.get("data") or {}
 
 
+def _may_pay(c: Conn, ctx: Ctx, student_id: str, viewing: bool = False) -> None:
+    """The student themself, their linked parent, or bursary staff."""
+    if ctx.role == "student":
+        if student_id != ctx.user_id:
+            raise not_found("That invoice was not found.")
+    elif ctx.role == "parent":
+        check_child(c, ctx, student_id)
+    else:
+        P.check_student(c, ctx, "fees", student_id, P.VIEW if viewing else P.EDIT)
+
+
+def my_fees(db: Database, ctx: Ctx) -> dict:
+    """A student's own invoices (newest term first), with payments and receipts."""
+    if ctx.role != "student":
+        raise forbidden("This is the student's view of their fees.")
+    with db.reader() as c:
+        rows = c.query("SELECT i.*, '' AS student_name, '' AS class_name, t.session, t.name AS term_name, t.is_current "
+                       "FROM invoices i JOIN terms t ON t.id = i.term_id WHERE i.student_id = ? AND i.organization_id = ? "
+                       "AND i.status <> 'void' ORDER BY t.is_current DESC, t.starts_on DESC, i.created_at DESC",
+                       (ctx.user_id, ctx.org_id))
+        invoices = []
+        for r in rows:
+            out = _invoice_out(c, r)
+            out.update(term=f"{r['session']} {r['term_name']}", current=bool(r["is_current"]))
+            out["payments"] = [_payment_out(p) for p in c.query(
+                "SELECT * FROM payments WHERE invoice_id = ? AND status IN ('success', 'pending', 'reversed') ORDER BY created_at DESC",
+                (r["id"],))]
+            invoices.append(out)
+    return {"invoices": invoices, "online": online_ready(db, ctx.org_id)}
+
+
 def start_online_payment(db: Database, ctx: Ctx, invoice_id: str, amount=None) -> dict:
     with db.tx() as c:
         inv = c.one("SELECT i.*, o.settings_json FROM invoices i JOIN organizations o ON o.id = i.organization_id "
                     "WHERE i.id = ? AND i.organization_id = ?", (invoice_id, ctx.org_id))
         if not inv or inv["status"] == "void":
             raise not_found("That invoice was not found.")
-        if ctx.role == "parent":
-            check_child(c, ctx, inv["student_id"])
-        else:
-            P.check_student(c, ctx, "fees", inv["student_id"], P.EDIT)
+        _may_pay(c, ctx, inv["student_id"])
         balance = max(0, inv["total_kobo"] - inv["discount_kobo"] - inv["paid_kobo"])
         value = kobo(amount) if amount not in (None, "") else balance
         if value <= 0 or value > balance:
@@ -479,10 +559,7 @@ def verify_online_payment(db: Database, ctx: Ctx, reference: str) -> dict:
         pay = c.one("SELECT * FROM payments WHERE reference = ? AND organization_id = ?", (text(reference, 40), ctx.org_id))
         if not pay:
             raise not_found("That payment was not found.")
-        if ctx.role == "parent":
-            check_child(c, ctx, pay["student_id"])
-        else:
-            P.check_student(c, ctx, "fees", pay["student_id"])
+        _may_pay(c, ctx, pay["student_id"], viewing=True)
     if pay["status"] == "pending":
         pay = _settle(db, pay["reference"], _paystack("GET", f"/transaction/verify/{pay['reference']}")) or pay
     return _payment_out(pay)

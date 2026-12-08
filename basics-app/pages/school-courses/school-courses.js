@@ -2,7 +2,8 @@
 // school-courses.js  (universities)
 // The course catalogue (code, units, level, semester, lecturer), the
 // departments in each faculty, and course registrations waiting for an
-// adviser, HoD or Dean to approve.
+// adviser, HoD or Dean to approve. Each catalogue course has a teaching
+// space (lessons, tests) once a lecturer is assigned; its tests can fill CA.
 // ======================================================================
 
 pages.scourse = () => {
@@ -11,7 +12,9 @@ pages.scourse = () => {
     const tab = TAB.uc || 'courses';
     const add = can('courses', 'edit') ? (tab === 'depts' ? `<button class='btn p' data-udnew>${icon('plus', 16)} New department</button>`
         : tab === 'courses' ? `<button class='btn p' data-ucnew>${icon('plus', 16)} New course</button>` : `<button class='btn' data-uregfor>Register a student</button>`) : '';
-    const head = pageHeader('Courses', 'Departments, the course catalogue and course registration.', add) + tabsBar('uc', tabs, tab);
+    const head = pageHeader('Course catalogue', tab === 'queue' ? 'Registrations waiting for approval. Carryovers come first; a student over the unit limit needs their HoD.'
+        : tab === 'depts' ? 'Faculties and departments. Each department keeps its own course list.'
+            : 'Each department’s course list by level and semester. It is kept from session to session, so when students move up a level they get that level’s list. HoDs edit their own department’s list.', add) + tabsBar('uc', tabs, tab);
     const depts = load('udepts', '/api/school/uni/departments', 'scourse');
     if (!depts) return head + loading('', '');
     if (depts.error) return head + empty(depts.error);
@@ -42,7 +45,7 @@ function coursesView(depts) {
     const shown = list.filter(c => (!f.department || c.department === f.department) && (!f.level || c.level === f.level)
         && (!f.semester || c.semester === f.semester || c.semester === 'Both') && (!q || (c.code + ' ' + c.title).toLowerCase().includes(q)));
     const units = shown.reduce((n, c) => n + c.units, 0);
-    return bar + `<div class='card stable'>${shown.length ? `<table class='tb'><thead><tr><th>Code</th><th>Title</th><th class='nr'>Units</th><th>Department</th><th>Level</th><th>Semester</th><th>Lecturer</th><th class='nr'>Registered</th><th>Results</th></tr></thead><tbody>${shown.map(c => `<tr class='${can('courses', 'edit') ? 'uclick' : ''}' ${can('courses', 'edit') ? `data-ucopen='${c.id}' tabindex='0'` : ''}><td><b>${E(c.code)}</b>${c.kind !== 'Core' ? `<div class='sub'>${E(c.kind)}</div>` : ''}</td><td>${E(c.title)}</td><td class='nr'>${c.units}</td><td>${E(c.department)}</td><td>${c.level ? E(c.level) + 'L' : ''}</td><td>${E(c.semester)}</td><td>${c.lecturer ? E(c.lecturer) : `<span class='sub'>Not assigned</span>`}${c.lecturer_id === ME.id ? ' ' + pill('You', 'n') : ''}</td><td class='nr'>${c.registered}</td><td>${pill(c.stage_label, c.stage === 'senate' ? 'ok' : c.stage === 'draft' ? 'n' : 'wait')}</td></tr>`).join('')}</tbody></table><p class='sub' style='margin:10px 4px 0'>${plural(shown.length, 'course')} · ${units} units</p>` : empty('No courses match.')}</div>`;
+    return bar + `<div class='card stable'>${shown.length ? `<table class='tb ucat'><thead><tr><th>Code</th><th>Course</th><th class='nr'>Units</th><th>Lecturer</th><th class='nr'>Registered</th><th>Results</th><th></th></tr></thead><tbody>${shown.map(c => `<tr class='${can('courses', 'edit') ? 'uclick' : ''}' ${can('courses', 'edit') ? `data-ucopen='${c.id}' tabindex='0'` : ''}><td><b>${E(c.code)}</b>${c.kind !== 'Core' ? `<div class='sub'>${E(c.kind)}</div>` : ''}</td><td>${E(c.title)}<div class='sub'>${E(c.department)}${c.level ? ' · ' + E(c.level) + 'L' : ''} · ${E(c.semester)} semester</div></td><td class='nr'>${c.units}</td><td>${c.lecturer ? E(c.lecturer) : `<span class='sub'>Not assigned</span>`}${c.lecturer_id === ME.id ? ' ' + pill('You', 'n') : ''}</td><td class='nr'>${c.registered}</td><td>${pill(c.stage_label, c.stage === 'senate' ? 'ok' : c.stage === 'draft' ? 'n' : 'wait')}</td><td class='ar'>${c.space_id && c.lecturer_id === ME.id ? `<button class='btn sm' data-ucspacego='${c.space_id}' title='Lessons, tests and assignments for this course'>Open space</button>` : ''}</td></tr>`).join('')}</tbody></table><p class='sub' style='margin:10px 4px 0'>${plural(shown.length, 'course')} · ${units} units</p>` : empty('No courses match.')}</div>`;
 }
 
 function queueView() {
@@ -50,7 +53,7 @@ function queueView() {
     if (!qd) return loading('', '');
     if (qd.error) return empty(qd.error);
     if (!qd.length) return `<div class='card'>${empty('No registrations are waiting for you.')}</div>`;
-    return `<div class='uqueue'>${qd.map(s => `<div class='card uq'><div class='row' style='justify-content:space-between;flex-wrap:wrap;gap:8px'><div><b>${E(s.name)}</b><div class='sub'>${E(s.matric)} · ${E(s.department)} ${s.level ? E(s.level) + 'L' : ''}</div></div><span class='sub'><b>${s.units}</b> units · ${s.pending} waiting</span></div>
+    return `<div class='uqueue'>${qd.map(s => `<div class='card uq'><div class='row' style='justify-content:space-between;flex-wrap:wrap;gap:8px'><div><b>${E(s.name)}</b><div class='sub'>${E(s.matric)} · ${E(s.department)} ${s.level ? E(s.level) + 'L' : ''}</div></div><span class='sub'><b>${s.units}</b> of ${s.max_units} units · ${s.pending} waiting ${s.over ? pill('Over the limit: HoD decides', 'bad') : ''}</span></div>
 <div class='uq-c'>${s.courses.map(c => `<span class='sp ${c.carryover ? 'sp-bad' : c.status === 'approved' ? 'sp-ok' : ''}'>${E(c.code)} · ${c.units}${c.carryover ? ' · carryover' : ''}</span>`).join('')}</div>
 <div class='sform-foot'><button class='btn p sm' data-uqd='${s.id}:approved'>Approve</button><button class='btn sm' data-uqd='${s.id}:rejected'>Send back</button><button class='btn sm' data-uqopen='${s.id}'>Change courses</button></div></div>`).join('')}</div>`;
 }
@@ -167,3 +170,13 @@ document.addEventListener('submit', async e => {
         }
     }
 });
+
+document.addEventListener('click', e => {
+    const x = e.target.closest('[data-ucspacego]');
+    if (!x) return;
+    e.stopPropagation();
+    // The teaching space is an ordinary course: open its lessons as from the Lectures page.
+    openCourseId = x.dataset.ucspacego;
+    editingNote = null;
+    showPage('content');
+}, true);

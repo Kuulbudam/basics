@@ -111,7 +111,7 @@ def _analytics_from(subs: list[dict], totals: dict, notes: list[dict]) -> dict:
 
 _SUBS_SQL = (
     "SELECT s.student_id, s.score, s.max_score, s.diagnosis_json, s.submitted_at, co.code, t.title "
-    "FROM submissions s JOIN tests t ON t.id = s.test_id JOIN courses co ON co.id = t.course_id "
+    "FROM submissions s JOIN tests t ON t.id = s.test_id JOIN courses co ON co.id = t.course_id AND co.status <> 'Practice' "
 )
 
 
@@ -240,7 +240,7 @@ def admin_stats(c: Conn, ctx: Ctx) -> dict:
     return {
         "students": one("SELECT COUNT(*) FROM users WHERE organization_id = ? AND role = 'student' AND status = 'Active'", org),
         "instructors": one("SELECT COUNT(*) FROM users WHERE organization_id = ? AND role = 'instructor'", org),
-        "courses": one("SELECT COUNT(*) FROM courses WHERE organization_id = ?", org),
+        "courses": one("SELECT COUNT(*) FROM courses WHERE organization_id = ? AND status <> 'Practice'", org),
         "missed_flagged": sum(gaps.values()),
         "basics_per_day": per_day,
         "gaps_by_department": [[d, n] for d, n in gaps.most_common(6)],

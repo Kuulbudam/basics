@@ -233,15 +233,15 @@ def list_tests(db: Database, ctx: Ctx, test_id: str | None = None) -> list[dict]
 
     with db.reader() as c:
         if ctx.role == "admin":
-            rows = c.query(_TEST_SELECT + "WHERE t.organization_id = ?" + one + " ORDER BY t.created_at DESC",
+            rows = c.query(_TEST_SELECT + "WHERE t.organization_id = ? AND c.status <> 'Practice'" + one + " ORDER BY t.created_at DESC",
                            [org_id, *extra])
         elif ctx.role == "instructor":
             rows = c.query(
-                _TEST_SELECT + "WHERE t.organization_id = ? AND c.instructor_id = ?" + one
+                _TEST_SELECT + "WHERE t.organization_id = ? AND c.status <> 'Practice' AND c.instructor_id = ?" + one
                 + " ORDER BY t.created_at DESC", [org_id, ctx.user_id, *extra])
         else:
             rows = c.query(
-                _TEST_SELECT + "WHERE t.organization_id = ? AND t.status IN ('Published', 'Closed') "
+                _TEST_SELECT + "WHERE t.organization_id = ? AND c.status <> 'Practice' AND t.status IN ('Published', 'Closed') "
                 "AND t.course_id IN (SELECT course_id FROM enrollments WHERE user_id = ?)" + one
                 + " ORDER BY t.created_at DESC", [org_id, ctx.user_id, *extra])
 
@@ -308,15 +308,15 @@ def list_submissions(db: Database, ctx: Ctx, limit: int = 3000) -> list[dict]:
 
     with db.reader() as c:
         if ctx.role == "admin":
-            rows = c.query(_SUB_SELECT + "WHERE s.organization_id = ? ORDER BY s.submitted_at DESC LIMIT ?",
+            rows = c.query(_SUB_SELECT + "WHERE s.organization_id = ? AND c.status <> 'Practice' ORDER BY s.submitted_at DESC LIMIT ?",
                            (org_id, limit))
         elif ctx.role == "instructor":
             rows = c.query(
-                _SUB_SELECT + "WHERE s.organization_id = ? AND c.instructor_id = ? ORDER BY s.submitted_at DESC LIMIT ?",
+                _SUB_SELECT + "WHERE s.organization_id = ? AND c.status <> 'Practice' AND c.instructor_id = ? ORDER BY s.submitted_at DESC LIMIT ?",
                 (org_id, ctx.user_id, limit))
         else:
             rows = c.query(
-                _SUB_SELECT + "WHERE s.organization_id = ? AND s.student_id = ? ORDER BY s.submitted_at DESC LIMIT ?",
+                _SUB_SELECT + "WHERE s.organization_id = ? AND c.status <> 'Practice' AND s.student_id = ? ORDER BY s.submitted_at DESC LIMIT ?",
                 (org_id, ctx.user_id, limit))
         return [_sub_row_public(r) for r in rows]
 

@@ -30,7 +30,7 @@ WORDS = {
                   "parent": "parent", "Parent": "Parent", "head": "Principal", "matric": "Admission no.",
                   "school": "school"},
     "university": {"term": "semester", "terms": "semesters", "Term": "Semester", "class": "level group",
-                   "Class": "Level group", "parent": "sponsor", "Parent": "Sponsor", "head": "Vice-Chancellor",
+                   "Class": "Level group", "parent": "parent", "Parent": "Parent", "head": "Vice-Chancellor",
                    "matric": "Matric no.", "school": "university"},
 }
 
@@ -81,7 +81,7 @@ def config(c: Conn, org_id: str) -> dict:
         "ca_max": float(s.get("ca_max", 30 if uni else 40)),
         "exam_max": float(s.get("exam_max", 70 if uni else 60)),
         "grades": grades,
-        "positions": bool(s.get("show_positions", False)),
+        "positions": bool(s.get("show_positions", kind != "university")),
         "absence_alerts": s.get("absence_alerts", True),
         "subjects": s.get("subjects") or [],
         "min_units": int(s.get("min_units", 15)),

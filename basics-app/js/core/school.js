@@ -23,15 +23,17 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : (many || one + 's')}`;
 function applyInstitution(d) {
     INST = d.institution || { kind: 'secondary', words: {} };
     if (!ME) return;
-    if (ME.role === 'student' && UNI()) {
+    if (ME.role === 'student' && SCHOOL) {
         const base = BASE_NAV.student || (BASE_NAV.student = NAV_ITEMS.student.slice());
-        NAV_ITEMS.student = [...base.slice(0, 2), ['Registration', 'ureg'], ['Results', 'umine'], ...base.slice(2)];
+        const mine = UNI() ? [['Registration', 'ureg'], ['Results', 'umine']] : [['Results', 'mres']];
+        NAV_ITEMS.student = [...base.slice(0, 2), ...mine, ['Fees', 'myfees'], ['Exam prep', 'prep'], ...base.slice(2)];
+        ['myfees', 'prep', 'mres'].forEach(ensureView);
     }
     if (ME.role === 'parent') {
         const base = BASE_NAV.parent || (BASE_NAV.parent = NAV_ITEMS.parent.slice());
         NAV_ITEMS.parent = base.map(n => n[1] === 'pres' && UNI() ? ['Results', 'pres'] : n);
     }
-    ROLE_LABELS.parent = UNI() ? 'Sponsor' : 'Parent';
+    ROLE_LABELS.parent = 'Parent';
 }
 
 // ---------------------------------------------------------------- sidebar per person
@@ -50,6 +52,7 @@ function schoolNav() {
     if (can('payroll')) items.push(['Payroll', 'spay']);
     if (can('attendance') || lecturer) items.push([UNI() ? 'Lecture attendance' : 'Attendance', 'satt']);
     if (can('results') || lecturer) items.push(['Results', 'sres']);
+    if (can('results', 'edit') || ME.role === 'instructor' || ME.role === 'admin') { items.push(['Question bank', 'qbank']); ensureView('qbank'); }
     if (RECORD_META.some(m => m.level !== 'none')) items.push([UNI() ? 'Office' : 'School office', 'shub']);
     if (can('communication', 'edit')) items.push([UNI() ? 'Notices' : 'School notices', 'sann']);
     if (can('audit')) items.push(['Audit log', 'saudit']);
@@ -66,7 +69,10 @@ function applySchoolAccess(d) {
     if (ME.role === 'staff')
         NAV_ITEMS.staff = [...schoolNav(), ['Notifications', 'alerts'], ['Profile', 'profile']];
     else if (ME.role === 'admin' || ME.role === 'instructor') {
-        const base = BASE_NAV[ME.role] || (BASE_NAV[ME.role] = NAV_ITEMS[ME.role].slice());
+        let base = BASE_NAV[ME.role] || (BASE_NAV[ME.role] = NAV_ITEMS[ME.role].slice());
+        // A school admin manages people on the Staff and Students pages, and a
+        // university's courses live in the catalogue, so the plain LMS pages go.
+        if (ME.role === 'admin') base = base.filter(n => n[1] !== 'users' && !(UNI() && n[1] === 'acourse'));
         const extra = schoolNav().filter(n => !base.some(b => b[1] === n[1]));
         const tail = base.filter(n => SECONDARY_NAV.includes(n[0]));
         NAV_ITEMS[ME.role] = [...base.filter(n => !SECONDARY_NAV.includes(n[0])), ...extra, ...tail];
@@ -342,4 +348,11 @@ document.addEventListener('click', e => {
     if (!b) return;
     e.preventDefault();
     resetPasswordFor(b.dataset.pwreset, b.dataset.who || 'this person');
+});
+
+// Table rows that open something (class 'sclick', with tabindex) open with Enter too.
+addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    const row = e.target.closest && e.target.closest('tr.sclick[tabindex]');
+    if (row && e.target === row && !row.matches('[data-fopen]')) row.click();
 });

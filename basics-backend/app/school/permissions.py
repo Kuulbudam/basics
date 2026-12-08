@@ -49,13 +49,13 @@ MODULES: dict[str, tuple[str, str, str, bool]] = {
 ONLY = {"courses": "university"}
 # How a university names the same module.
 UNIVERSITY_LABELS = {
-    "students": ("Students and sponsors", "Student records, departments, levels, sponsor accounts"),
+    "students": ("Students and parents", "Student records, departments, levels, parent accounts"),
     "attendance": ("Lecture attendance", "Attendance per course and exam eligibility"),
     "results": ("Results and transcripts", "Score sheets, HoD, Dean and Senate approval, GPA, transcripts"),
     "timetable": ("Lecture timetable", "Lecture slots, venues and lecturers"),
     "boarding": ("Hostels", "Hall allocation and exeat"),
     "admissions": ("Admissions", "UTME/Direct Entry applicants, screening, admission offers"),
-    "communication": ("Announcements", "Messages to staff, students and sponsors"),
+    "communication": ("Announcements", "Messages to staff, students and parents"),
     "reports": ("University overview", "Dashboard, AI briefing and university-wide reports"),
 }
 

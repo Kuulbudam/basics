@@ -49,3 +49,7 @@
   padding:6px 8px;
   font:inherit;
 }
+
+.sset-terms { margin-bottom:16px; }
+.sset-terms .tb { margin-top:12px; }
+.sset-none { margin-top:8px; }

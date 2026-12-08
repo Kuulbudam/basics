@@ -42,7 +42,8 @@ def test_the_demo_shows_basics_the_way_it_is_meant_to_work():
     assert unit["ctx"].startswith("In question 1 you chose")
 
     boot = bootstrap.bootstrap(db, stella)
-    assert {c["code"] for c in boot["courses"]} == {"PSD 301", "GET 201", "GST 115"}
+    # her teaching courses, plus the spaces of the catalogue courses she is registered for
+    assert {"PSD 301", "GET 201", "GST 115"} <= {c["code"] for c in boot["courses"]}
 
 
 def test_the_demo_can_be_wiped_and_reloaded():

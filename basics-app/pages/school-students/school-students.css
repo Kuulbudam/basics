@@ -51,3 +51,18 @@
   cursor:pointer;
   padding:0 4px;
 }
+
+/* Students list and the one-student panel */
+.stud-bar { flex-wrap:wrap; gap:10px; align-items:center; }
+.stud-bar .ssearch[type=search] { flex:1 1 260px; }
+.stud-g { flex:0 1 240px; }
+.stud-t td { vertical-align:middle; }
+.stud-off td { opacity:.6; }
+.stud-h { display:flex; gap:14px; align-items:center; margin-bottom:12px; }
+.stud-h h2 { margin:0; }
+.stud-h > div:nth-child(2) { flex:1; min-width:0; }
+.stud-h p { margin:2px 0 0; }
+.stud-ps { display:grid; gap:4px; }
+.stud-acts { flex-wrap:wrap; border-top:1px solid var(--ln); padding-top:14px; margin-top:16px; }
+.stud-skip { display:grid; gap:4px; max-height:320px; overflow:auto; margin:8px 0 12px; }
+.stud-skip code { font-size:13px; padding:2px 8px; border-radius:6px; background:var(--s2); }

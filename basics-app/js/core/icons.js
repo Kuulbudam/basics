@@ -66,5 +66,6 @@ const NAV_ICONS = {
     Attendance: 'check', Results: 'trend', 'School office': 'office', 'My requests': 'inbox2', 'School notices': 'volume',
     'Audit log': 'shield', Home: 'home', 'Report cards': 'file',
     'University overview': 'bars', 'Course catalogue': 'book', 'Lecture attendance': 'check', Registration: 'clip',
-    Office: 'office', Notices: 'volume', 'School settings': 'sliders', 'University settings': 'sliders'
+    Office: 'office', Notices: 'volume', 'School settings': 'sliders', 'University settings': 'sliders',
+    'Exam prep': 'cap', 'Question bank': 'file', 'My fees': 'cash'
 };

@@ -55,16 +55,16 @@ def list_courses(db: Database, ctx: Ctx) -> list[dict]:
 
     with db.reader() as c:
         if ctx.role == "admin":
-            rows = c.query(_BASE + "WHERE c.organization_id = ? ORDER BY c.code", (org_id,))
+            rows = c.query(_BASE + "WHERE c.organization_id = ? AND c.status <> 'Practice' ORDER BY c.code", (org_id,))
         elif ctx.role == "instructor":
             rows = c.query(
-                _BASE + "WHERE c.organization_id = ? AND c.instructor_id = ? ORDER BY c.code",
+                _BASE + "WHERE c.organization_id = ? AND c.status <> 'Practice' AND c.instructor_id = ? ORDER BY c.code",
                 (org_id, ctx.user_id),
             )
         else:
             rows = c.query(
                 _BASE + "JOIN enrollments en ON en.course_id = c.id "
-                "WHERE c.organization_id = ? AND en.user_id = ? ORDER BY c.code",
+                "WHERE c.organization_id = ? AND c.status <> 'Practice' AND en.user_id = ? ORDER BY c.code",
                 (org_id, ctx.user_id),
             )
         return _serialize(rows, _schedule(c, [r["id"] for r in rows]))
