@@ -12,7 +12,7 @@ const firstName = () => String((ME && ME.name) || '').split(' ')[0] || 'there';
 // numbers styled like the stat tiles, the standard progress bar and button.
 const courseCard = () => {
     if (!COURSES.length)
-        return `<div class='card cc3' id='cc'><b>No courses yet</b><p class='sub'>Join a course with the code from your instructor.</p><button class='btn p' data-v='courses'>Join a course</button></div>`;
+        return `<div class='card cc3' id='cc'><b>No courses yet</b>${SCHOOL ? `<p class='sub'>${UNI() ? 'Your courses appear here once your course registration is approved.' : 'Your school adds you to your class’s courses.'}</p>${UNI() ? `<button class='btn p' data-v='ureg'>Register courses</button>` : ''}` : `<p class='sub'>Join a course with the code from your instructor.</p><button class='btn p' data-v='courses'>Join a course</button>`}</div>`;
     courseCardIndex = Math.min(courseCardIndex, COURSES.length - 1);
     const c = COURSES[courseCardIndex], done = c[2] || 0, left = c[3] || 0, total = done >= 100 ? left : Math.round(left / (1 - done / 100)) || left;
     return `<div class='card cc3' id='cc'><div class='row' style='justify-content:space-between;align-items:center'><b>${courseCardIndex ? 'Enrolled course' : 'Active course'}</b><span class='cc3-nav'><button class='btn' data-cn='-1' aria-label='Previous course'>${icon('left', 16)}</button><span class='sub'>${courseCardIndex + 1} of ${COURSES.length}</span><button class='btn' data-cn='1' aria-label='Next course'>${icon('right', 16)}</button></span></div>
