@@ -76,7 +76,7 @@ def _requeue_orphans(db: Database) -> int:
         (cutoff,),
     )
     for s in subs:
-        jobs.enqueue(db, "submission", s["id"], org_id=s["organization_id"])
+        jobs.enqueue(db, "submission", s["id"], org_id=s["organization_id"], max_attempts=12)
         count += 1
 
     notes = db.query(

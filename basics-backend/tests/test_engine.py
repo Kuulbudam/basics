@@ -929,3 +929,19 @@ def test_provider_chain_includes_gemini_only_with_a_key_and_vision_skips_text_mo
     vision = get_provider(EngineSettings(**base, backup_api_key="k", backup_models=("gemini-3.8-flash",)),
                           model="qwen/qwen3.8-27b", vision=True)
     assert [p.model for p in vision.providers] == ["qwen/qwen3.8-27b", "gemini-3.8-flash"]
+
+
+def test_a_retried_job_reuses_answers_the_model_already_gave():
+    calls = []
+
+    class Counting(MockProvider):
+        def complete(self, request):
+            calls.append(request.task)
+            return super().complete(request)
+
+    engine = BasicsEngine(provider=Counting(), settings=EngineSettings(provider="mock"))
+    first = engine.mark_written(subject="Physics", question="Define speed.", criteria=[["distance over time", "2"]],
+                                answer="Speed is distance over time.")
+    again = engine.mark_written(subject="Physics", question="Define speed.", criteria=[["distance over time", "2"]],
+                                answer="Speed is distance over time.")
+    assert calls == ["mark_written"] and first[0].met == again[0].met

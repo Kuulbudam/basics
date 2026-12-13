@@ -290,6 +290,7 @@ _AI_SLOTS = threading.BoundedSemaphore(max(1, int(os.getenv("BASICS_AI_MAX_CONCU
 _AI_WAIT = float(os.getenv("BASICS_AI_QUEUE_SECONDS", "90"))
 
 
+
 class LRUStore:
     """Thread-safe in-memory store. In the app-backend phase this is replaced
     by a database table keyed by the same ids."""
@@ -360,6 +361,7 @@ class BasicsEngine:
         self.provider = provider or get_provider(self.settings)
         self.units = LRUStore(self.settings.cache_items)
         self.notes = LRUStore(max(64, self.settings.cache_items // 4))
+        self.answers = LRUStore(int(os.getenv("BASICS_ANSWER_CACHE", "2000")))
         self._schemas: dict[type, dict | None] = {}
 
     # ------------------------------------------------------------------
@@ -384,6 +386,12 @@ class BasicsEngine:
     ) -> tuple[Any, list[str]]:
         system, user = prompt
         schema = self._schema(model_cls)
+        # Answers the model already gave, so a job retried after "AI busy" carries
+        # on where it stopped instead of asking every question again.
+        answer_key = _digest(task, self.provider.name, str(getattr(self.provider, "model", "")), system, user, model_cls.__name__)
+        remembered = self.answers.get(answer_key)
+        if remembered is not None:
+            return remembered.model_copy(deep=True), []
 
         feedback = None
         last_obj = None
@@ -439,6 +447,7 @@ class BasicsEngine:
                     "task=%s attempt=%d ok in %.1fs",
                     task, attempt + 1, time.time() - started,
                 )
+                self.answers.put(answer_key, obj.model_copy(deep=True))
                 return obj, []
 
             last_obj, last_problems = obj, problems

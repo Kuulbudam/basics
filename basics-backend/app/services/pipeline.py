@@ -22,6 +22,7 @@ from app.services.scripts import transcribe_bytes
 from app.services.transcription_parser import parse_transcription
 
 logger = logging.getLogger("basics.pipeline")
+BUSY_RETRY = 45          # seconds before trying again after "the AI is busy" (answers so far are remembered)
 
 
 def run_submission_job(db: Database, submission_id: str) -> None:
@@ -31,12 +32,12 @@ def run_submission_job(db: Database, submission_id: str) -> None:
         _process(db, submission_id)
     except EngineError as exc:
         if exc.transient:
-            raise jobs.RetryLater(str(exc)) from exc
+            raise jobs.RetryLater(str(exc), delay=BUSY_RETRY) from exc
         raise
     except RuntimeError as exc:
         cause = exc.__cause__
         if isinstance(cause, EngineError) and cause.transient:
-            raise jobs.RetryLater(str(exc)) from exc
+            raise jobs.RetryLater(str(exc), delay=BUSY_RETRY) from exc
         raise
 
 
