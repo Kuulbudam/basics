@@ -1,12 +1,12 @@
 /* test-builder.css: the assignment / test / quiz builder (tcreate) */
 
-.tb { display:grid; grid-template-columns:minmax(0, 1fr) 300px; gap:18px; align-items:start; }
+.tbld { display:grid; grid-template-columns:minmax(0, 1fr) 300px; gap:18px; align-items:start; }
 .tb-main { display:grid; gap:14px; }
 .tb-d { display:grid; gap:14px; }
 .tb-3 { display:grid; grid-template-columns:minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr); gap:12px; align-items:end; }
-.tb .fl > input, .tb .fl > .dd-t, .tb .fl > .dp-btn { height:46px; box-sizing:border-box; }
-.tb .fl .dd-t { min-height:46px; }
-.tb .fl .dd-t > span:first-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+.tbld .fl > input, .tbld .fl > .dd-t, .tbld .fl > .dp-btn { height:46px; box-sizing:border-box; }
+.tbld .fl .dd-t { min-height:46px; }
+.tbld .fl .dd-t > span:first-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
 
 .tb-q { display:grid; gap:12px; }
 .tb-qh { display:flex; justify-content:space-between; align-items:center; gap:10px; }
@@ -43,9 +43,9 @@
 .tb-c > input { flex:1; min-width:0; height:44px; box-sizing:border-box; padding:0 12px; font:inherit; font-size:14px; }
 .tb-cm { display:inline-flex; align-items:center; gap:6px; flex:none; }
 .tb-cm input { width:64px; height:44px; box-sizing:border-box; padding:0 6px; font:inherit; font-size:14px; font-weight:600; text-align:center; }
-.tb input[type=number] { -moz-appearance:textfield; appearance:textfield; }
-.tb input[type=number]::-webkit-outer-spin-button,
-.tb input[type=number]::-webkit-inner-spin-button { -webkit-appearance:none; margin:0; }
+.tbld input[type=number] { -moz-appearance:textfield; appearance:textfield; }
+.tbld input[type=number]::-webkit-outer-spin-button,
+.tbld input[type=number]::-webkit-inner-spin-button { -webkit-appearance:none; margin:0; }
 .tb-mrow { display:grid; grid-template-columns:120px minmax(0, 1fr); gap:14px; align-items:end; }
 .tb-mrow .tb-hint { padding-bottom:6px; }
 .tb-mrow .fl { margin:0; }
@@ -62,7 +62,7 @@
 .tb-pub { width:100%; height:46px; font-size:14.5px; }
 
 @media (max-width:1100px) {
-  .tb { grid-template-columns:1fr; }
+  .tbld { grid-template-columns:1fr; }
   .tb-s { position:static; }
 }
 @media (max-width:700px) {
