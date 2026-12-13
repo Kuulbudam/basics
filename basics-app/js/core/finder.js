@@ -1,7 +1,7 @@
 // ======================================================================
 // finder.js
-// "Search features": one box that finds any page or common task the person
-// can use (Ctrl+K / Cmd+K, or the search button in the sidebar). Results come
+// "Search features" (admins): one box that finds any page or common task
+// (Ctrl+K / Cmd+K, or the search box at the top of the sidebar). Results come
 // only from the menu this person already has, so nobody is shown a page their
 // role cannot open. Tasks open the page (and tab) and press its button.
 // ======================================================================
@@ -49,7 +49,7 @@ function finderItems() {
     const nav = (NAV_ITEMS[currentRole] || []).filter(n => n[1]);
     const has = v => nav.some(n => n[1] === v);
     const pagesList = nav.map(n => ({ label: n[0], page: n[1], icon: NAV_ICONS[n[0]] || 'grid', kind: 'Page', words: FINDER_WORDS[n[1]] || '' }));
-    const tasks = FINDER_TASKS.filter(t => has(t[1]) || (t[3] === '[data-nc]' && SIDEBAR_ACTION[currentRole] && SIDEBAR_ACTION[currentRole][1] === 'data-nc'))
+    const tasks = FINDER_TASKS.filter(t => has(t[1]))
         .map(t => ({ label: typeof t[0] === 'function' ? t[0]() : t[0], page: t[1], tab: t[2], press: t[3], icon: 'plus', kind: 'Task', words: t[4] }));
     return [...tasks, ...pagesList];
 }
@@ -102,7 +102,6 @@ const closeFinder = () => { const f = $('#finder'); if (f) f.remove(); };
 function runFinder(it) {
     closeFinder();
     if (!it) return;
-    if (it.press === '[data-nc]') { const b = document.querySelector('[data-nc]'); if (b) b.click(); return; }
     if (it.tab) TAB[it.tab[0]] = it.tab[1];
     if (it.page === 'tcreate' && typeof newBuilder === 'function') newBuilder();
     showPage(it.page);
@@ -131,7 +130,7 @@ document.addEventListener('input', e => {
 });
 
 document.addEventListener('keydown', e => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && typeof ME !== 'undefined' && ME) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && currentRole === 'admin') {
         e.preventDefault();
         $('#finder') ? closeFinder() : openFinder();
         return;

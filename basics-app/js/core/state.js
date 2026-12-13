@@ -73,13 +73,13 @@ const PARENT_PAGE = {
 };
 // Menu items shown below the divider in the sidebar.
 const SECONDARY_NAV = ['Notifications', 'Profile', 'Announcements', 'Reports', 'System settings'];
-// Each role's main action, shown as the gradient button at the top of the sidebar:
+// Each role's main action, shown as the gradient button at the top of the sidebar
+// (admins get the Search features box there instead):
 // [label, attributes of the button, icon].
 const SIDEBAR_ACTION = {
     student: ['Continue learning', "data-v='lecture'", 'cap'],
     rogue: ['Upload a test script', "data-v='lscripts'", 'upload'],
     instructor: ['New assignment', "data-v='tcreate'", 'plus'],
-    admin: ['Add course', 'data-nc', 'plus'],
     staff: ['New request', "data-v='sme'", 'plus'],
     parent: ['Pay fees', "data-v='pfees'", 'cash']
 };
