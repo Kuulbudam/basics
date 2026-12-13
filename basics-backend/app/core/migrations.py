@@ -910,4 +910,19 @@ MIGRATIONS: list[tuple[str, list]] = [
             "ALTER TABLE enrollments ADD COLUMN ended_at TEXT",
         ],
     ),
+    (
+        "0010_payroll_transfers",
+        [
+            # Paying salaries through Paystack Transfers: each payslip remembers the
+            # name the bank holds for the account, the transfer it was sent as, and how it went.
+            "ALTER TABLE payslips ADD COLUMN account_name TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE payslips ADD COLUMN pay_status TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE payslips ADD COLUMN pay_reference TEXT",
+            "ALTER TABLE payslips ADD COLUMN pay_attempts INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE payslips ADD COLUMN recipient_code TEXT",
+            "ALTER TABLE payslips ADD COLUMN pay_error TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE payslips ADD COLUMN paid_at TEXT",
+            "CREATE INDEX ix_payslips_reference ON payslips(pay_reference)",
+        ],
+    ),
 ]
