@@ -44,7 +44,7 @@ ${q.options.length < 6 ? `<button class='btn sm' data-qoa='${i}'>${icon('plus', 
 ${q.t === 'Calculation' ? `<label class='tb-sw'><input type='checkbox' data-ru='${i}' ${q.r ? 'checked' : ''}><span>Bonus mark if only the final step is wrong</span></label>` : ''}`}</section>`;
 
 pages.tcreate = () => pageHeader(builder.id ? `Edit ${kindWord()}` : `New ${kindWord()}`, 'Write the questions, then say how each is marked. Students see it once you publish.', `<button class='btn' data-pv>Preview as student</button><button class='btn' data-save='Draft'>Save draft</button>`)
-    + `<div class='tb'><div class='tb-main'><section class='card tb-d'><label class='fl'><span class='fl-l'>Title</span><input data-bf='title' value='${E(builder.title)}' placeholder='e.g. Measurement: practice questions' maxlength='120'></label>
+    + `<div class='tbld'><div class='tb-main'><section class='card tb-d'><label class='fl'><span class='fl-l'>Title</span><input data-bf='title' value='${E(builder.title)}' placeholder='e.g. Measurement: practice questions' maxlength='120'></label>
 <div class='tb-3'><label class='fl'><span class='fl-l'>Course</span><select data-bf='course_id'>${SCHOOL_COURSES.map(c => `<option value='${E(c.id)}'${builder.course_id === c.id ? ' selected' : ''}>${E(c.c)} · ${E(c.t)}</option>`).join('')}</select></label>
 <label class='fl'><span class='fl-l'>Type</span><select data-bf='kind'>${KINDS.map(k => `<option${builder.kind === k ? ' selected' : ''}>${k}</option>`).join('')}</select></label>
 <label class='fl'><span class='fl-l'>Due date <span class='opt'>optional</span></span><input type='date' data-bf='due' value='${E(builder.due)}'></label></div></section>

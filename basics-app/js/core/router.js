@@ -29,6 +29,7 @@ function renderSidebar() {
     };
     $('#side').innerHTML = `<div class='sbx-top'>${brandMark()}<span class='sbx-brand lb'>Basics</span><button class='sbx-tg' data-rail aria-label='${sidebarRail ? 'Expand' : 'Collapse'} sidebar' title='${sidebarRail ? 'Expand' : 'Collapse'} sidebar' aria-expanded='${!sidebarRail}'>${icon('panel')}</button></div><div class='sbx-role'>${ROLE_LABELS[currentRole]}</div>
 ${action ? `<button class='sbx-create' ${action[1]} aria-label='${action[0]}' title='${action[0]}'><span class='tile'>${icon(action[2], 16)}</span><span class='lb'>${action[0]}</span></button>` : ''}
+<button class='sbx-find' data-find aria-label='Search features' title='Search features (Ctrl+K)'>${icon('search', 16)}<span class='lb'>Search features</span><kbd class='lb'>${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd></button>
 <div class='sbx-lab'>Menu</div><ul>${main.map(item).join('')}</ul>${extra.length ? `<div class='sbx-sep'></div><ul>${extra.map(item).join('')}</ul>` : ''}
 <div class='sbx-bottom'><div class='sbx-me' title='${E(who.name)}'><span class='sbx-av'>${E(initialsOf(who.name).slice(0, 1))}</span><span class='lb'><b>${E(who.name)}</b><small>${E(whoLine)}</small></span></div>
 <div class='sbx-icons'><button data-sbm aria-label='Switch light or dark mode' title='Light or dark mode'>${icon(dark ? 'sun' : 'moon')}</button><button data-sba aria-label='Switch theme colour' title='Theme colour'>${icon('palette')}</button><button data-out aria-label='Sign out' title='Sign out'>${icon('out')}</button></div></div>`;
