@@ -167,7 +167,17 @@ def create_app(settings=None) -> FastAPI:
     if settings.serve_frontend and (frontend / "index.html").exists():
         from fastapi.staticfiles import StaticFiles
 
-        app.mount("/app", StaticFiles(directory=str(frontend), html=True), name="frontend")
+        class FreshStaticFiles(StaticFiles):
+            """The app's files change on every deploy. "no-cache" makes the browser
+            check each file with the server (a quick 304 when unchanged), so it
+            never mixes an old index.html with new scripts after a deploy."""
+
+            async def get_response(self, path, scope):
+                response = await super().get_response(path, scope)
+                response.headers["Cache-Control"] = "no-cache"
+                return response
+
+        app.mount("/app", FreshStaticFiles(directory=str(frontend), html=True), name="frontend")
 
         @app.get("/", include_in_schema=False)
         def root():
