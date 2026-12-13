@@ -534,6 +534,7 @@ def read_answer_photos(db: Database, ctx: Ctx, test_id: str, question: int, file
     submitting. Nothing is stored."""
     from app.engine import EngineError
     from app.services.scripts import transcribe_bytes
+    from app.services.plain_math import to_plain
     from app.services.transcription_parser import parse_transcription
 
     require_role(ctx, "student")
@@ -577,6 +578,9 @@ def read_answer_photos(db: Database, ctx: Ctx, test_id: str, question: int, file
         except ValueError:
             # The model answered in free text: keep its lines as they are.
             lines += [l.strip() for l in raw.splitlines() if l.strip() and not l.strip().endswith(":")]
+    # Plain text the student can edit: no LaTeX, $ signs or markdown from the model.
+    lines = [p for p in (to_plain(l) for l in lines) if p]
+    final = to_plain(final)
     if final and lines and final.lower() not in lines[-1].lower():
         lines.append(f"Final answer: {final}")
     text = "\n".join(lines).strip()
