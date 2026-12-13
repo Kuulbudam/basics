@@ -458,9 +458,18 @@ def receipt(db: Database, ctx: Ctx, payment_id: str) -> dict:
         _may_pay(c, ctx, pay["student_id"], viewing=True)
         inv = c.one("SELECT * FROM invoices WHERE id = ?", (pay["invoice_id"],))
         klass = class_of(c, pay["student_id"])
+        term = c.one("SELECT session, name FROM terms WHERE id = ?", (inv["term_id"],)) or {}
+        lines = c.query("SELECT kind, label, amount_kobo FROM invoice_lines WHERE invoice_id = ? AND status = 'active' "
+                        "ORDER BY kind DESC, created_at", (inv["id"],))
     due = max(0, inv["total_kobo"] - inv["discount_kobo"])
+    fees = [l["label"] for l in lines if l["kind"] == "fee"]
+    # What the money was for: the term and the fees on the invoice it paid.
+    purpose = (f"{term.get('session', '')} {term.get('name', '')} fees".strip() + (": " + ", ".join(fees) if fees else ""))[:300]
     return {**_payment_out(pay), "school": pay["school"], "matric": pay["matric"] or "", "invoice": pay["number"],
-            "class_name": (klass or {}).get("name", ""), "balance_after": naira(max(0, due - inv["paid_kobo"]))}
+            "class_name": (klass or {}).get("name", ""), "balance_after": naira(max(0, due - inv["paid_kobo"])),
+            "purpose": purpose,
+            "items": [{"label": l["label"], "amount": naira(-l["amount_kobo"] if l["kind"] == "discount" else l["amount_kobo"])}
+                      for l in lines]}
 
 
 # ---------------------------------------------------------------- Paystack
