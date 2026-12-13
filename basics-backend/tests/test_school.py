@@ -144,6 +144,8 @@ def test_invoices_payments_discounts_and_receipts(school):
     assert pay["receipt_no"].startswith("R-")
     r = money.receipt(db, bursar, pay["id"])
     assert r["balance_after"] == 50000 and r["class_name"] == "JSS 1A"
+    assert "Tuition" in r["purpose"] and "fees" in r["purpose"]                   # what the money was for
+    assert {"label": "Sibling", "amount": -15000} in r["items"]
 
     refused(lambda: money.reverse_payment(db, bursar, pay["id"], "typo"), 403)
     money.reverse_payment(db, head, pay["id"], "entered twice")

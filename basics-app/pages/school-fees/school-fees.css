@@ -38,3 +38,9 @@
 }
 
 #fstmt { width:100%; margin-top:10px; font-family:ui-monospace,Menlo,monospace; font-size:13px; }
+
+.srcpt-for { display:grid; gap:4px; margin:4px 0 14px; padding:12px 14px; border-radius:12px; background:var(--s2); }
+.srcpt-for b { font-size:15px; line-height:1.4; }
+.srcpt-items { margin:6px 0; padding:10px 0 2px; border-top:1px solid var(--ln); }
+.srcpt-items > .sub { display:block; font-size:12px; text-transform:uppercase; letter-spacing:.06em; margin-bottom:2px; }
+.srcpt-items .sline { font-size:14px; }
