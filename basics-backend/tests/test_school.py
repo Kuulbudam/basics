@@ -394,3 +394,71 @@ def test_admin_makes_and_removes_one_test_account_per_role(school):
     assert gone["deleted"] + gone["disabled"] == len(out["accounts"])
     assert core.list_test_accounts(db, admin)["accounts"] == []
     assert len(core.list_staff(db, admin)) >= 6                                # real staff untouched
+
+
+def test_payroll_paid_through_paystack_transfers_never_twice(school, monkeypatch):
+    db = school["db"]
+    key = "sk_test_payroll"
+    monkeypatch.setattr(money, "get_settings", lambda: dataclasses.replace(config.get_settings(), paystack_secret_key=key))
+    monkeypatch.setattr(money, "_BANKS", {"at": 0.0, "list": []})
+    calls = []
+
+    def fake(method, path, body=None):
+        calls.append((method, path, body))
+        if path.startswith("/bank?"):
+            return [{"name": "Guaranty Trust Bank", "code": "058", "active": True}, {"name": "Wema Bank", "code": "035", "active": True}]
+        if path.startswith("/bank/resolve"):
+            if "0000000000" in path:
+                raise money.PaystackRefused("Could not resolve account name")
+            return {"account_name": "NOBODY SPECIAL"}
+        if path == "/transferrecipient":
+            return {"recipient_code": "RCP_" + body["account_number"]}
+        if path == "/transfer/bulk":
+            return [{"reference": t["reference"], "status": "received"} for t in body["transfers"]]
+        if path.startswith("/transfer/verify/"):
+            return {"status": "pending"}
+        raise AssertionError(path)
+
+    monkeypatch.setattr(money, "_paystack", fake)
+    core.update_staff(db, school["hr"], school["cleaner"].user_id, {"basic_salary": "100000", "bank_name": "GTBank", "bank_account": "0123456789"})
+    core.update_staff(db, school["hr"], school["counsellor"].user_id, {"basic_salary": "80000", "bank_name": "Wema", "bank_account": "0000000000"})
+    run = money.prepare_payroll(db, school["accountant"], "2026-11")
+    refused(lambda: money.pay_payroll_online(db, school["principal"], run["id"], 180000), 409)      # still a draft
+    money.advance_payroll(db, school["principal"], run["id"], "approve")
+
+    checked = money.check_payroll_accounts(db, school["accountant"], run["id"])
+    by = {s["name"]: s for s in checked["payslips"]}
+    assert by["Nobody Special"]["account_name"] == "NOBODY SPECIAL"
+    assert by["Chi Counsel"]["account_name"] == "" and "could not find" in by["Chi Counsel"]["pay_error"]
+
+    refused(lambda: money.pay_payroll_online(db, school["accountant"], run["id"], 180000), 403)     # cannot pay own payroll
+    refused(lambda: money.pay_payroll_online(db, school["principal"], run["id"], 100000), 400)      # wrong confirmation total
+    refused(lambda: money.pay_payroll_online(db, school["principal"], run["id"], 180000), 400)      # an account is unconfirmed
+
+    # fix the bad account, check again, pay
+    core.update_staff(db, school["hr"], school["counsellor"].user_id, {"bank_account": "0987654321"})
+    money.check_payroll_accounts(db, school["accountant"], run["id"])
+    out = money.pay_payroll_online(db, school["principal"], run["id"], 180000)
+    assert out["sent"] == 2 and all(s["pay_status"] == "pending" for s in out["payslips"])
+    refused(lambda: money.pay_payroll_online(db, school["principal"], run["id"], 180000), 409)      # a second click sends nothing
+    assert sum(1 for c in calls if c[1] == "/transfer/bulk") == 1
+
+    refs = {s["name"]: db.scalar("SELECT pay_reference FROM payslips WHERE id = ?", (s["id"],)) for s in out["payslips"]}
+    def hook(event, ref, reason=""):
+        body = json.dumps({"event": event, "data": {"reference": ref, "reason": reason}}).encode()
+        money.paystack_webhook(db, body, hmac.new(key.encode(), body, hashlib.sha512).hexdigest())
+
+    hook("transfer.success", refs["Nobody Special"])
+    hook("transfer.success", refs["Nobody Special"])                                                  # repeat is harmless
+    hook("transfer.failed", refs["Chi Counsel"], "Account dormant")
+    run_now = money.get_payroll(db, school["principal"], run["id"])
+    assert run_now["status"] == "approved"
+    failed = next(s for s in run_now["payslips"] if s["name"] == "Chi Counsel")
+    assert failed["pay_status"] == "failed" and "dormant" in failed["pay_error"]
+
+    again = money.pay_payroll_online(db, school["principal"], run["id"], 80000)                       # only the failed one
+    new_ref = db.scalar("SELECT pay_reference FROM payslips WHERE id = ?", (failed["id"],))
+    assert again["sent"] == 1 and new_ref != refs["Chi Counsel"]
+    hook("transfer.success", new_ref)
+    assert money.get_payroll(db, school["principal"], run["id"])["status"] == "paid"
+    assert any("Salary paid" in n["title"] for n in db.query("SELECT title FROM notifications WHERE user_id = ?", (school["cleaner"].user_id,)))

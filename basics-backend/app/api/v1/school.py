@@ -328,6 +328,26 @@ def get_payroll(run_id: str, ctx: Ctx = Depends(require_user)):
     return money.get_payroll(get_db(), ctx, run_id)
 
 
+@router.get("/banks")
+def banks(ctx: Ctx = Depends(require_user)):
+    return money.banks(get_db(), ctx)
+
+
+@router.post("/payroll/{run_id}/check-accounts")
+def check_payroll_accounts(run_id: str, ctx: Ctx = Depends(require_user)):
+    return money.check_payroll_accounts(get_db(), ctx, run_id)
+
+
+@router.post("/payroll/{run_id}/pay-online")
+def pay_payroll_online(run_id: str, body: dict = J, ctx: Ctx = Depends(require_user)):
+    return money.pay_payroll_online(get_db(), ctx, run_id, body.get("confirm_total"))
+
+
+@router.post("/payroll/{run_id}/refresh")
+def refresh_payouts(run_id: str, ctx: Ctx = Depends(require_user)):
+    return money.refresh_payouts(get_db(), ctx, run_id)
+
+
 @router.post("/payroll/{run_id}/{action}")
 def advance_payroll(run_id: str, action: str, ctx: Ctx = Depends(require_user)):
     return money.advance_payroll(get_db(), ctx, run_id, action)

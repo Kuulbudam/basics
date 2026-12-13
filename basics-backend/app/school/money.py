@@ -491,8 +491,15 @@ def _paystack(method: str, path: str, body: dict | None = None) -> dict:
         raise AppError(502, "The payment service did not answer. Try again in a minute.") from exc
     if response.status_code >= 400 or not data.get("status"):
         logger.warning("paystack refused %s: %s", path, data.get("message"))
-        raise AppError(502, data.get("message") or "The payment service refused the request.")
+        raise PaystackRefused(data.get("message") or "The payment service refused the request.")
     return data.get("data") or {}
+
+
+class PaystackRefused(AppError):
+    """Paystack answered and said no (as opposed to not answering at all)."""
+
+    def __init__(self, message: str):
+        super().__init__(502, message)
 
 
 def _may_pay(c: Conn, ctx: Ctx, student_id: str, viewing: bool = False) -> None:
@@ -594,6 +601,10 @@ def paystack_webhook(db: Database, raw: bytes, signature: str) -> None:
     if event.get("event") == "charge.success":
         data = event.get("data") or {}
         _settle(db, str(data.get("reference", ""))[:40], data)
+    elif event.get("event") in ("transfer.success", "transfer.failed", "transfer.reversed"):
+        data = event.get("data") or {}
+        _transfer_result(db, str(data.get("reference", ""))[:60], event["event"].split(".")[1],
+                         str(data.get("reason") or data.get("message") or "")[:200])
 
 
 # ---------------------------------------------------------------- debtors, reminders, bank matching
@@ -792,12 +803,15 @@ def _run_out(c: Conn, run: dict, slips: bool = True) -> dict:
     out = {"id": run["id"], "month": run["month"], "status": run["status"], "total_net": naira(run["total_net_kobo"]),
            "created_at": run["created_at"],
            "created_by": c.scalar("SELECT name FROM users WHERE id = ?", (run["created_by"],)) or "",
-           "approved_by": c.scalar("SELECT name FROM users WHERE id = ?", (run["approved_by"],)) or "" if run["approved_by"] else ""}
+           "approved_by": c.scalar("SELECT name FROM users WHERE id = ?", (run["approved_by"],)) or "" if run["approved_by"] else "",
+           "created_by_id": run["created_by"]}
     if slips:
         out["payslips"] = [{"id": s["id"], "user_id": s["user_id"], "name": s["name"], "bank_name": s["bank_name"] or "",
                             "bank_account": s["bank_account"] or "", "gross": naira(s["gross_kobo"]),
                             "deductions": naira(s["deductions_kobo"]), "net": naira(s["net_kobo"]),
-                            "lines": loads(s["lines_json"], [])}
+                            "lines": loads(s["lines_json"], []),
+                            "account_name": s["account_name"] or "", "pay_status": s["pay_status"] or "",
+                            "pay_error": s["pay_error"] or "", "paid_at": s["paid_at"]}
                            for s in c.query("SELECT p.*, u.name, sp.bank_name, sp.bank_account FROM payslips p JOIN users u ON u.id = p.user_id "
                                             "LEFT JOIN staff_profiles sp ON sp.user_id = p.user_id WHERE p.run_id = ? ORDER BY u.name",
                                             (run["id"],))]
@@ -818,7 +832,9 @@ def get_payroll(db: Database, ctx: Ctx, run_id: str) -> dict:
         run = c.one("SELECT * FROM payroll_runs WHERE id = ? AND organization_id = ?", (run_id, ctx.org_id))
         if not run:
             raise not_found("That payroll run was not found.")
-        return _run_out(c, run)
+        out = _run_out(c, run)
+    out["online"] = online_ready(db, ctx.org_id)
+    return out
 
 
 def prepare_payroll(db: Database, ctx: Ctx, month: str) -> dict:
@@ -895,3 +911,197 @@ def my_payslips(db: Database, ctx: Ctx) -> list[dict]:
                        "WHERE p.user_id = ? AND r.status IN ('approved', 'paid') ORDER BY r.month DESC", (ctx.user_id,))
     return [{"month": r["month"], "gross": naira(r["gross_kobo"]), "deductions": naira(r["deductions_kobo"]),
              "net": naira(r["net_kobo"]), "lines": loads(r["lines_json"], [])} for r in rows]
+
+
+# ---------------------------------------------------------------- payroll through Paystack Transfers
+# After payroll is approved, someone who can approve payroll (and did not prepare
+# it) pays every payslip from the school's Paystack balance in one batch:
+#   1. "Check accounts" asks the bank for the name on each account, so a wrong
+#      number is caught before money moves.
+#   2. "Pay" sends one transfer per payslip. Each payslip is marked pending
+#      BEFORE the request, with a reference Paystack refuses to pay twice, so a
+#      double click or a retry after a timeout can never pay someone twice.
+#   3. Paystack's webhook (or "Refresh") marks each payslip paid or failed; a
+#      failed one can be paid again with a new reference. When every payslip
+#      is paid, the payroll is marked paid.
+
+_BANKS: dict = {"at": 0.0, "list": []}
+BANK_ALIASES = {"gtb": "guaranty trust bank", "gtbank": "guaranty trust bank", "uba": "united bank for africa",
+                "first bank": "first bank of nigeria", "firstbank": "first bank of nigeria", "fcmb": "first city monument bank",
+                "stanbic": "stanbic ibtc bank", "opay": "opay digital services limited (opay)", "palmpay": "palmpay",
+                "moniepoint": "moniepoint mfb", "kuda": "kuda bank"}
+
+
+def banks(db: Database, ctx: Ctx) -> list[dict]:
+    """Nigerian banks Paystack can pay into (name and code), cached for a day."""
+    import time
+    if not online_ready(db, ctx.org_id):
+        return []
+    if time.time() - _BANKS["at"] > 86400 or not _BANKS["list"]:
+        data = _paystack("GET", "/bank?country=nigeria&currency=NGN&perPage=200")
+        rows = data if isinstance(data, list) else []
+        _BANKS["list"] = sorted(({"name": b["name"], "code": b["code"]} for b in rows if b.get("active", True) and b.get("code")),
+                                key=lambda b: b["name"].lower())
+        _BANKS["at"] = time.time()
+    return _BANKS["list"]
+
+
+def bank_code_for(name: str, bank_list: list[dict]) -> str:
+    want = (name or "").strip().lower()
+    if not want:
+        return ""
+    want = BANK_ALIASES.get(want, want)
+    for b in bank_list:
+        if b["name"].lower() == want:
+            return b["code"]
+    hits = [b for b in bank_list if want in b["name"].lower() or b["name"].lower() == want + " bank"]
+    return hits[0]["code"] if len(hits) == 1 else ""
+
+
+def _payable(c: Conn, run_id: str) -> list[dict]:
+    return c.query("SELECT p.*, u.name, sp.bank_name, sp.bank_account FROM payslips p JOIN users u ON u.id = p.user_id "
+                   "LEFT JOIN staff_profiles sp ON sp.user_id = p.user_id WHERE p.run_id = ? AND p.net_kobo > 0 ORDER BY u.name",
+                   (run_id,))
+
+
+def _run_for_payout(c: Conn, ctx: Ctx, run_id: str) -> dict:
+    run = c.one("SELECT * FROM payroll_runs WHERE id = ? AND organization_id = ?", (run_id, ctx.org_id))
+    if not run:
+        raise not_found("That payroll run was not found.")
+    return run
+
+
+def check_payroll_accounts(db: Database, ctx: Ctx, run_id: str) -> dict:
+    """Ask the bank for the name on every account in this payroll."""
+    with db.reader() as c:
+        P.need(c, ctx, "payroll", P.EDIT)
+        run = _run_for_payout(c, ctx, run_id)
+        slips = _payable(c, run["id"])
+    bank_list = banks(db, ctx)
+    if not bank_list:
+        raise AppError(503, "Paystack is not set up, so accounts cannot be checked.")
+    results = {}
+    for s in slips:
+        if s["pay_status"] in ("pending", "success"):
+            continue
+        code = bank_code_for(s["bank_name"], bank_list)
+        account = re.sub(r"\D", "", s["bank_account"] or "")
+        if not code:
+            results[s["id"]] = ("", f"Bank \"{s['bank_name'] or 'none'}\" not recognised. Pick it from the list on the Staff page.")
+        elif len(account) != 10:
+            results[s["id"]] = ("", "The account number must be 10 digits.")
+        else:
+            try:
+                data = _paystack("GET", f"/bank/resolve?account_number={account}&bank_code={code}")
+                results[s["id"]] = (str(data.get("account_name") or "")[:120], "")
+            except PaystackRefused as exc:
+                results[s["id"]] = ("", f"The bank could not find this account ({exc.detail}).")
+    with db.tx() as c:
+        for slip_id, (name, error) in results.items():
+            c.execute("UPDATE payslips SET account_name = ?, pay_error = ? WHERE id = ?", (name, error, slip_id))
+    return get_payroll(db, ctx, run_id)
+
+
+def pay_payroll_online(db: Database, ctx: Ctx, run_id: str, confirm_total) -> dict:
+    """Send every unpaid payslip in an approved payroll through Paystack Transfers."""
+    with db.tx() as c:
+        P.need(c, ctx, "payroll", P.APPROVE)
+        run = _run_for_payout(c, ctx, run_id)
+        if run["status"] != "approved":
+            raise conflict("Approve the payroll before paying it." if run["status"] == "draft" else "This payroll is already paid.")
+        if run["created_by"] == ctx.user_id and ctx.role != "admin":
+            raise forbidden("Someone other than the person who prepared this payroll must send the money.")
+        due = [s for s in _payable(c, run["id"]) if s["pay_status"] not in ("pending", "success")]
+        if not due:
+            raise conflict("Every payslip in this payroll has already been sent.")
+        total = sum(s["net_kobo"] for s in due)
+        if kobo(confirm_total) != total:
+            raise bad_request(f"The amount to send is \u20a6{naira(total):,.2f}. Confirm that exact amount.")
+        unready = [s["name"] for s in due if not s["account_name"]]
+        if unready:
+            raise bad_request("Check the bank accounts first. Not confirmed yet: " + ", ".join(unready[:5]) + ".")
+        batch = []
+        for s in due:
+            attempt_no = s["pay_attempts"] + 1
+            reference = f"basics-sal-{s['id'][:20]}-{attempt_no}".lower()
+            c.execute("UPDATE payslips SET pay_status = 'pending', pay_reference = ?, pay_attempts = ?, pay_error = '' WHERE id = ?",
+                      (reference, attempt_no, s["id"]))
+            batch.append({**s, "reference": reference})
+        audit(c, ctx.org_id, ctx.user_id, "payroll_payout_started", f"{run['month']}: {len(batch)} transfers, {naira(total)}")
+    bank_list = banks(db, ctx)
+    sent, refused = 0, []
+    transfers = []
+    for s in batch:
+        try:
+            if not s["recipient_code"]:
+                data = _paystack("POST", "/transferrecipient", {
+                    "type": "nuban", "name": s["account_name"] or s["name"], "currency": "NGN",
+                    "account_number": re.sub(r"\D", "", s["bank_account"] or ""),
+                    "bank_code": bank_code_for(s["bank_name"], bank_list)})
+                s["recipient_code"] = data.get("recipient_code", "")
+                with db.tx() as c:
+                    c.execute("UPDATE payslips SET recipient_code = ? WHERE id = ?", (s["recipient_code"], s["id"]))
+            transfers.append({"amount": s["net_kobo"], "recipient": s["recipient_code"], "reference": s["reference"],
+                              "reason": f"Salary {run['month']}"})
+        except PaystackRefused as exc:
+            refused.append((s, exc.detail))
+    if transfers:
+        try:
+            data = _paystack("POST", "/transfer/bulk", {"currency": "NGN", "source": "balance", "transfers": transfers})
+            for item in data if isinstance(data, list) else []:
+                if item.get("status") == "otp":
+                    raise PaystackRefused("Paystack is asking for an OTP. Turn off OTP for transfers in your Paystack settings, then pay again.")
+            sent = len(transfers)
+        except PaystackRefused as exc:
+            # Paystack said no to the whole batch: nothing was sent.
+            refused += [(s, exc.detail) for s in batch if s["reference"] in {t["reference"] for t in transfers}]
+        # No answer at all: the payslips stay pending. Paystack will not pay a reference
+        # twice, and "Refresh" asks it what happened to each one.
+    if refused:
+        with db.tx() as c:
+            for s, reason in refused:
+                c.execute("UPDATE payslips SET pay_status = 'failed', pay_error = ? WHERE id = ?", (str(reason)[:200], s["id"]))
+    out = get_payroll(db, ctx, run_id)
+    out["sent"] = sent
+    out["refused"] = len(refused)
+    return out
+
+
+def _transfer_result(db: Database, reference: str, outcome: str, reason: str = "") -> None:
+    if not reference.startswith("basics-sal-"):
+        return
+    with db.tx() as c:
+        slip = c.one("SELECT p.*, r.organization_id, r.month, r.status AS run_status FROM payslips p "
+                     "JOIN payroll_runs r ON r.id = p.run_id WHERE p.pay_reference = ?", (reference,))
+        if not slip or slip["pay_status"] == outcome:
+            return
+        if outcome == "success":
+            c.execute("UPDATE payslips SET pay_status = 'success', paid_at = ?, pay_error = '' WHERE id = ?", (iso(), slip["id"]))
+            notify(c, org_id=slip["organization_id"], user_id=slip["user_id"], title=f"Salary paid for {slip['month']}",
+                   body=f"\u20a6{naira(slip['net_kobo']):,.2f} has been sent to your bank account.", kind="success")
+        else:
+            c.execute("UPDATE payslips SET pay_status = 'failed', pay_error = ? WHERE id = ?",
+                      ((reason or f"Transfer {outcome}.")[:200], slip["id"]))
+        left = c.scalar("SELECT COUNT(*) FROM payslips WHERE run_id = ? AND net_kobo > 0 AND pay_status <> 'success'", (slip["run_id"],))
+        if outcome == "success" and not left and slip["run_status"] == "approved":
+            c.execute("UPDATE payroll_runs SET status = 'paid' WHERE id = ?", (slip["run_id"],))
+            audit(c, slip["organization_id"], None, "payroll_paid", f"{slip['month']}: every transfer succeeded")
+
+
+def refresh_payouts(db: Database, ctx: Ctx, run_id: str) -> dict:
+    """Ask Paystack what happened to every transfer still pending (for when a webhook was missed)."""
+    with db.reader() as c:
+        P.need(c, ctx, "payroll", P.VIEW)
+        run = _run_for_payout(c, ctx, run_id)
+        pending = [s for s in _payable(c, run["id"]) if s["pay_status"] == "pending" and s["pay_reference"]]
+    for s in pending:
+        try:
+            data = _paystack("GET", f"/transfer/verify/{s['pay_reference']}")
+        except PaystackRefused:
+            # Paystack has no such transfer: it was never sent, so it can be paid again.
+            _transfer_result(db, s["pay_reference"], "failed", "The transfer did not reach Paystack. Pay again.")
+            continue
+        status = str(data.get("status", ""))
+        if status in ("success", "failed", "reversed"):
+            _transfer_result(db, s["pay_reference"], status, str(data.get("reason") or "")[:200])
+    return get_payroll(db, ctx, run_id)
