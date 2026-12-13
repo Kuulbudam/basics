@@ -923,3 +923,97 @@ def directory(db: Database, ctx: Ctx) -> dict:
                           "WHERE organization_id = ? ORDER BY code", (org_id,))
     return {"courses": courses, "staff": staff, "students": [{**s, "class_name": s["class_name"] or ""} for s in students], "classes": classes,
             "departments": departments, "faculties": sorted({d["faculty"] for d in departments if d["faculty"]})}
+
+
+# ---------------------------------------------------------------- test accounts
+# For trying the school out: one staff account per role (plus a teacher), all
+# with the admin's own email + "+test-<role>" (Gmail and most providers deliver
+# those to the admin's inbox) and one shared password. No emails are sent.
+# "Remove test accounts" deletes them again.
+
+def _test_prefix(c: Conn, ctx: Ctx) -> tuple[str, str]:
+    email = c.scalar("SELECT email FROM users WHERE id = ?", (ctx.user_id,)) or ""
+    local, _, domain = email.partition("@")
+    return local.split("+")[0], domain
+
+
+def _test_slug(name: str) -> str:
+    import re
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:30] or "role"
+
+
+def _test_accounts(c: Conn, org_id: str, local: str, domain: str) -> list[dict]:
+    rows = c.query("SELECT u.id, u.name, u.email, u.role FROM users u WHERE u.organization_id = ? "
+                   "AND u.role IN ('staff', 'instructor') AND u.email LIKE ? ORDER BY u.name",
+                   (org_id, f"{local}+test-%@{domain}"))
+    out = []
+    for r in rows:
+        roles = [x["name"] for x in c.query("SELECT r.name FROM staff_roles s JOIN school_roles r ON r.id = s.role_id "
+                                            "WHERE s.user_id = ?", (r["id"],))]
+        out.append({"id": r["id"], "name": r["name"], "email": r["email"],
+                    "role": ", ".join(roles) or ("Teacher" if r["role"] == "instructor" else "Staff")})
+    return out
+
+
+def list_test_accounts(db: Database, ctx: Ctx) -> dict:
+    org_id = org_of(ctx)
+    if ctx.role != "admin":
+        raise forbidden("Only the school admin can manage test accounts.")
+    with db.reader() as c:
+        local, domain = _test_prefix(c, ctx)
+        return {"accounts": _test_accounts(c, org_id, local, domain), "pattern": f"{local}+test-…@{domain}"}
+
+
+def create_test_accounts(db: Database, ctx: Ctx) -> dict:
+    org_id = org_of(ctx)
+    if ctx.role != "admin":
+        raise forbidden("Only the school admin can create test accounts.")
+    password = security.temp_password(10)
+    made = 0
+    with db.tx() as c:
+        local, domain = _test_prefix(c, ctx)
+        if not local or not domain:
+            raise bad_request("Your own account needs an email address first.")
+        wanted = [(f"Test {r['name']}", "staff", _test_slug(r["name"]), r["id"])
+                  for r in c.query("SELECT id, name FROM school_roles WHERE organization_id = ? ORDER BY name", (org_id,))]
+        wanted.append(("Test Teacher", "instructor", "teacher", None))
+        for name, account, slug, role_id in wanted:
+            email = f"{local}+test-{slug}@{domain}"
+            existing = c.one("SELECT id FROM users WHERE email = ?", (email,))
+            if existing:   # already there: give it the new shared password
+                c.execute("UPDATE users SET password_hash = ?, must_change_password = 0, status = 'Active' WHERE id = ?",
+                          (security.hash_password(password), existing["id"]))
+                continue
+            user_id = insert_user(c, org_id=org_id, role=account, name=name, email=email, password=password)
+            if role_id:
+                _set_roles(c, org_id, user_id, [role_id])
+            made += 1
+        audit(c, org_id, ctx.user_id, "test_accounts_created", f"{made} new")
+        accounts = _test_accounts(c, org_id, local, domain)
+    return {"accounts": accounts, "password": password, "created": made}
+
+
+def delete_test_accounts(db: Database, ctx: Ctx) -> dict:
+    """Delete the test accounts. One that left records behind (a payment it
+    recorded, a result it entered) cannot be deleted without losing them, so it
+    is switched off and its email freed instead."""
+    org_id = org_of(ctx)
+    if ctx.role != "admin":
+        raise forbidden("Only the school admin can remove test accounts.")
+    with db.reader() as c:
+        local, domain = _test_prefix(c, ctx)
+        accounts = _test_accounts(c, org_id, local, domain)
+    deleted = disabled = 0
+    for a in accounts:
+        try:
+            with db.tx() as c:          # sessions, roles, profile and notifications go with it (ON DELETE CASCADE)
+                c.execute("DELETE FROM users WHERE id = ?", (a["id"],))
+            deleted += 1
+        except Exception:
+            with db.tx() as c:
+                c.execute("UPDATE users SET status = 'Disabled', email = ? WHERE id = ?",
+                          (f"removed-{a['id'][:12]}@test.invalid", a["id"]))
+            disabled += 1
+    with db.tx() as c:
+        audit(c, org_id, ctx.user_id, "test_accounts_removed", f"{deleted} deleted, {disabled} switched off")
+    return {"deleted": deleted, "disabled": disabled}

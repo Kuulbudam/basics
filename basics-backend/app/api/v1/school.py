@@ -640,3 +640,18 @@ def practice_get(attempt_id: str, ctx: Ctx = Depends(require_user)):
 @router.post("/practice/{attempt_id}/submit")
 def practice_submit(attempt_id: str, body: dict = J, ctx: Ctx = Depends(require_user)):
     return questionbank.submit_practice(get_db(), ctx, attempt_id, body.get("answers") or {})
+
+
+@router.get("/test-accounts")
+def test_accounts(ctx: Ctx = Depends(require_user)):
+    return core.list_test_accounts(get_db(), ctx)
+
+
+@router.post("/test-accounts")
+def create_test_accounts(ctx: Ctx = Depends(require_user)):
+    return core.create_test_accounts(get_db(), ctx)
+
+
+@router.delete("/test-accounts")
+def delete_test_accounts(ctx: Ctx = Depends(require_user)):
+    return core.delete_test_accounts(get_db(), ctx)

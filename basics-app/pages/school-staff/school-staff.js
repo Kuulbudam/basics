@@ -9,7 +9,7 @@ pages.sstaff = () => {
     const list = load('staff', '/api/school/staff', 'sstaff');
     const roles = load('roles', '/api/school/roles', 'sstaff');
     const head = pageHeader('Staff', `Everyone who works at the ${W('school')}: their account, roles and records. Open someone to change their roles, reset their password or switch their account off.`,
-        can('people', 'edit') ? `<button class='btn p' data-snew>${icon('plus', 16)} Add staff</button>` : '');
+        (ME.role === 'admin' ? `<button class='btn' data-stest>Test accounts</button> ` : '') + (can('people', 'edit') ? `<button class='btn p' data-snew>${icon('plus', 16)} Add staff</button>` : ''));
     if (!list || !roles) return loading('Staff');
     if (list.error) return failed('Staff', list);
     const teach = UNI() ? 'Lecturers' : 'Teachers';
@@ -73,9 +73,41 @@ function shownPassword(r, who) {
     openModal(`<h2>Account created</h2><p>Email isn't set up on the server, so share this temporary password with ${E(who)} yourself. They will choose a new one when they sign in.</p><p class='stemp'>${E(r.temporary_password)}</p><div class='sform-foot'><button class='btn p' data-mclose>Done</button></div>`);
 }
 
+// Test accounts: one staff account per role (plus a teacher) on the admin's
+// own email with +test-<role>, one shared password, for trying every role out.
+function testAccountsModal(d, password) {
+    const rows = d.accounts.map(a => `<tr><td><b>${E(a.role)}</b></td><td class='sub'>${E(a.email)}</td></tr>`).join('');
+    return `<h2>Test accounts</h2><p class='sub'>One account for every role, plus a teacher, so you can sign in as each and see what they can do. They use your own email with <b>+test-…</b>, so any sign-in codes come to your inbox. No welcome emails are sent.</p>
+${password ? `<p>Password for all of them:</p><p class='stemp'>${E(password)}</p><p class='sub'>Copy it now: it is only shown once. Use a private window to stay signed in as yourself.</p>` : ''}
+${d.accounts.length ? `<div class='card stable' style='margin:12px 0'><table class='tb'><thead><tr><th>Role</th><th>Sign in with</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<p class='sub'>There are no test accounts right now.</p>`}
+<div class='sform-foot'><button class='btn p' data-stestmake>${d.accounts.length ? 'Make again with a new password' : 'Create test accounts'}</button>${d.accounts.length ? `<button class='btn' data-stestcopy>Copy list</button><button class='btn danger' data-stestdel>Remove all test accounts</button>` : ''}</div>`;
+}
+let lastTestAccounts = null;
+
 document.addEventListener('click', async e => {
     const t = e.target;
     let x;
+    if (t.closest('[data-stest]')) {
+        const d = await attempt(() => api.get('/api/school/test-accounts'));
+        if (d) { lastTestAccounts = { ...d, password: '' }; openModal(testAccountsModal(d), true); }
+        return;
+    }
+    if (t.closest('[data-stestmake]')) {
+        const d = await attempt(() => api.post('/api/school/test-accounts', {}));
+        if (d) { lastTestAccounts = d; openModal(testAccountsModal(d, d.password), true); drop('staff'); redrawSchool('sstaff'); }
+        return;
+    }
+    if (t.closest('[data-stestcopy]') && lastTestAccounts) {
+        const text = lastTestAccounts.accounts.map(a => `${a.role}: ${a.email}`).join('\n') + (lastTestAccounts.password ? `\nPassword: ${lastTestAccounts.password}` : '');
+        (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => toast('List copied'), () => toast('Copy is blocked here'));
+        return;
+    }
+    if (t.closest('[data-stestdel]')) {
+        if (!confirm('Remove every test account? Anything they recorded stays; those accounts are switched off instead of deleted.')) return;
+        const r = await attempt(() => api.del('/api/school/test-accounts'));
+        if (r) { closeModal(); toast(`${plural(r.deleted, 'test account')} removed${r.disabled ? `, ${r.disabled} switched off` : ''}.`); drop('staff'); redrawSchool('sstaff'); }
+        return;
+    }
     if (t.closest('[data-snew]') || (x = t.closest('[data-sopen]'))) {
         if (!SC.dir) SC.dir = await attempt(() => api.get('/api/school/directory')) || {};
         if (!SC.roles) SC.roles = await attempt(() => api.get('/api/school/roles')) || [];

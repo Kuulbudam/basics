@@ -372,3 +372,25 @@ def test_an_admin_can_reset_a_password_when_email_cannot_reach_someone(school):
     refused(lambda: core.reset_password(db, school["hr"], admin.user_id), 403)
     other = make_school(db, "Elsewhere", "else")
     refused(lambda: core.reset_password(db, other["admin"], bursar_id), 404)
+
+
+def test_admin_makes_and_removes_one_test_account_per_role(school):
+    db, admin = school["db"], school["admin"]
+    refused(lambda: core.create_test_accounts(db, school["bursar"]), 403)
+    out = core.create_test_accounts(db, admin)
+    admin_email = db.scalar("SELECT email FROM users WHERE id = ?", (admin.user_id,))
+    local, domain = admin_email.split("@")
+    emails = {a["email"] for a in out["accounts"]}
+    assert len(out["accounts"]) == len(school["roles"]) + 1                     # every role, plus a teacher
+    assert f"{local}+test-bursar@{domain}" in emails and f"{local}+test-teacher@{domain}" in emails
+    bursar = next(a for a in out["accounts"] if a["email"].startswith(f"{local}+test-bursar"))
+    assert bursar["role"] == "Bursar"
+    assert sign_in(db, bursar["email"], out["password"])["user"]["role"] == "staff"   # signs in with the shared password
+
+    again = core.create_test_accounts(db, admin)                               # running it again makes no duplicates
+    assert again["created"] == 0 and len(again["accounts"]) == len(out["accounts"])
+
+    gone = core.delete_test_accounts(db, admin)
+    assert gone["deleted"] + gone["disabled"] == len(out["accounts"])
+    assert core.list_test_accounts(db, admin)["accounts"] == []
+    assert len(core.list_staff(db, admin)) >= 6                                # real staff untouched
