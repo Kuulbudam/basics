@@ -406,7 +406,7 @@ def submit_answers(db: Database, ctx: Ctx, test_id: str, answers: list[dict]) ->
             "answers_json, source, submitted_at) VALUES (?, ?, ?, ?, 'processing', ?, ?, 'student', ?)",
             (sub_id, org_id, test_id, ctx.user_id, total_marks(questions), dumps(cleaned), iso()))
 
-    jobs.enqueue(db, "submission", sub_id, org_id=org_id)
+    jobs.enqueue(db, "submission", sub_id, org_id=org_id, max_attempts=12)
     return get_submission(db, ctx, sub_id)
 
 
@@ -485,7 +485,7 @@ def upload_scripts(
                title="Script received",
                body=f"Your instructor uploaded your script for {test['title']}.")
 
-    jobs.enqueue(db, "submission", sub_id, org_id=org_id)
+    jobs.enqueue(db, "submission", sub_id, org_id=org_id, max_attempts=12)
     return get_submission(db, ctx, sub_id)
 
 
@@ -497,7 +497,7 @@ def retry_submission(db: Database, ctx: Ctx, submission_id: str) -> dict:
             raise conflict("Only a failed submission can be retried.")
         c.execute("UPDATE submissions SET status = 'processing', error = NULL WHERE id = ?", (submission_id,))
 
-    jobs.enqueue(db, "submission", submission_id, org_id=ctx.org_id)
+    jobs.enqueue(db, "submission", submission_id, org_id=ctx.org_id, max_attempts=12)
     return get_submission(db, ctx, submission_id)
 
 

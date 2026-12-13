@@ -347,7 +347,7 @@ def submit_practice(db: Database, ctx: Ctx, attempt_id: str, answers: dict) -> d
         c.execute("UPDATE practice_attempts SET answers_json = ?, score = ?, max_score = ?, review_json = ?, submission_id = ?, "
                   "submitted_at = ? WHERE id = ?", (dumps(answers), score, max_score, dumps(review), sub_id, iso(), attempt_id))
     if sub_id:
-        jobs.enqueue(db, "submission", sub_id, org_id=org_id)
+        jobs.enqueue(db, "submission", sub_id, org_id=org_id, max_attempts=12)
     return get_practice(db, ctx, attempt_id)
 
 
