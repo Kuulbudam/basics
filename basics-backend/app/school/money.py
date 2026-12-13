@@ -80,17 +80,21 @@ def save_fee_item(db: Database, ctx: Ctx, item_id: str | None, data: dict) -> di
                 raise not_found("That fee was not found.")
             c.execute("UPDATE fee_items SET name = ?, amount_kobo = ?, class_id = ?, section = ?, optional = ?, basis = ?, "
                       "course_id = ?, department = ?, level = ? WHERE id = ?", (*values, item_id))
-            # open invoices follow the new amount
-            invoices = [r["invoice_id"] for r in c.query("SELECT DISTINCT invoice_id FROM invoice_lines WHERE fee_item_id = ?", (item_id,))]
-            for inv in invoices:
-                _refresh_lines(c, inv)
         else:
             item_id = new_id()
             c.execute("INSERT INTO fee_items (id, organization_id, term_id, name, amount_kobo, class_id, section, optional, "
                       "basis, course_id, department, level, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                       (item_id, org_id, term["id"], *values, iso()))
-        audit(c, org_id, ctx.user_id, "fee_item_saved", f"{name} {naira(amount)}")
-    return {"id": item_id}
+        # Invoices already sent for this term follow the change at once: a new
+        # compulsory fee is added to every student it applies to (parents see it
+        # straight away), and a changed amount or class updates the lines.
+        term_id = c.scalar("SELECT term_id FROM fee_items WHERE id = ?", (item_id,))
+        touched = 0
+        for inv in c.query("SELECT id FROM invoices WHERE term_id = ? AND organization_id = ? AND status <> 'void'", (term_id, org_id)):
+            if _refresh_lines(c, inv["id"]):
+                touched += 1
+        audit(c, org_id, ctx.user_id, "fee_item_saved", f"{name} {naira(amount)}; {touched} invoices updated")
+    return {"id": item_id, "invoices_updated": touched}
 
 
 def delete_fee_item(db: Database, ctx: Ctx, item_id: str) -> None:

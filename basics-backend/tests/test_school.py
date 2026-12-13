@@ -152,6 +152,12 @@ def test_invoices_payments_discounts_and_receipts(school):
     debt = money.debtors(db, bursar)
     assert {d["student_id"] for d in debt} == {school["ann"].user_id, school["ben"].user_id}
 
+    # a fee added after invoices went out lands on them straight away
+    out = money.save_fee_item(db, admin, None, {"name": "Exam fee", "amount": "3000", "class_id": school["jss1"]["id"]})
+    assert out["invoices_updated"] == 1
+    assert money.get_invoice(db, bursar, ann["id"])["due"] == 153000            # 165000 - 15000 discount + 3000
+    assert money.get_invoice(db, bursar, ben["id"])["due"] == 160000            # not in JSS1
+
 
 def test_parent_sees_only_their_child_and_pays_online(school, monkeypatch):
     db, admin = school["db"], school["admin"]

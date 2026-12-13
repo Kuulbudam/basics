@@ -202,7 +202,10 @@ document.addEventListener('submit', async e => {
         const body = { name: v.name, amount: v.amount, optional: v.optional, class_id: kind === 'class' ? val : null, section: kind === 'section' ? val : '',
             basis: v.basis || 'flat', course_id: v.basis === 'course' ? v.course_id : null, department: v.department || '', level: v.level || '' };
         const id = f.dataset.fsave;
-        if (await attempt(() => id ? api.put('/api/school/fees/items/' + id, body) : api.post('/api/school/fees/items', body), { success: 'Fee saved' })) {
+        const r = await attempt(() => id ? api.put('/api/school/fees/items/' + id, body) : api.post('/api/school/fees/items', body));
+        if (r) {
+            const n = r.invoices_updated || 0;
+            toast(n ? `Fee saved. ${plural(n, 'invoice')} updated, so parents see it now.` : body.optional ? 'Fee saved. Add it to the students who take it from their invoice.' : 'Fee saved. It goes on invoices when you create them.');
             closeModal(); drop('feeitems'); feesChanged();
         }
     }
