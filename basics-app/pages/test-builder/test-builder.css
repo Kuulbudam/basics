@@ -8,7 +8,7 @@
 .tbld .fl .dd-t { min-height:46px; }
 .tbld .fl .dd-t > span:first-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
 
-.tb-q { display:grid; gap:12px; }
+.tb-q { display:grid; grid-template-columns:minmax(0, 1fr); gap:12px; }
 .tb-qh { display:flex; justify-content:space-between; align-items:center; gap:10px; }
 .tb-qh b { font-size:16px; }
 .tb-qa { display:flex; gap:8px; align-items:center; }

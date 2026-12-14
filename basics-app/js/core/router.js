@@ -6,17 +6,44 @@
 // ---- Sidebar menu (rebuilt on every page change) ----
 // Atelier-style floating panel: brand, the role's main action, the menu, a
 // divider, secondary items, then the person and quick controls at the bottom.
-// It collapses to a narrow icon rail (remembered in this browser).
-let sidebarRail = false;
+// It can be hidden completely (the panel button, or Ctrl/⌘ + \), and a small
+// button brings it back. Both choices are remembered in this browser.
+let sidebarRail = false, sidebarHidden = false;
 try {
     sidebarRail = localStorage.getItem('basics-rail') === '1';
+    sidebarHidden = localStorage.getItem('basics-sidehide') === '1';
 }
 catch (e) { /* storage can be blocked */ }
 
+function setSidebarHidden(hide) {
+    sidebarHidden = hide;
+    sidebarRail = false;
+    try {
+        localStorage.setItem('basics-sidehide', hide ? '1' : '0');
+        localStorage.setItem('basics-rail', '0');
+    }
+    catch (x) { /* ignore */ }
+    renderSidebar();
+    const b = $(hide ? '#sshow' : '[data-rail]');
+    if (b) b.focus();
+}
+
 function renderSidebar() {
-    const noSidebar = currentPage === 'lecture';
+    const noSidebar = currentPage === 'lecture' || sidebarHidden;
     $('#app').classList.toggle('nolsb', noSidebar);
     document.body.classList.toggle('nolsb', noSidebar);
+    document.body.classList.toggle('reading', currentPage === 'lecture');
+    let show = $('#sshow');
+    if (!show) {
+        show = document.createElement('button');
+        show.id = 'sshow';
+        show.setAttribute('data-sshow', '');
+        show.setAttribute('aria-label', 'Show sidebar');
+        show.title = 'Show sidebar (' + (/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl') + ' + \\)';
+        show.innerHTML = icon('panel');
+        document.body.appendChild(show);
+    }
+    show.hidden = !(sidebarHidden && currentPage !== 'lecture');
     $('#app').classList.toggle('rail', sidebarRail);
     document.body.classList.toggle('rail', sidebarRail);
     const items = NAV_ITEMS[currentRole], main = items.filter(n => !SECONDARY_NAV.includes(n[0])), extra = items.filter(n => SECONDARY_NAV.includes(n[0]));
@@ -27,26 +54,23 @@ function renderSidebar() {
         const on = n[1] && n[1] === (PARENT_PAGE[currentPage] || currentPage), unread = n[0] === 'Notifications' ? unreadCount() : 0;
         return `<li class='n'><button class='nv${on ? ' on' : ''}' ${n[1] ? `data-v='${n[1]}'` : 'disabled'} aria-label='${n[0]}' title='${n[0]}' ${on ? 'aria-current=page' : ''}><span class='ic'>${icon(NAV_ICONS[n[0]] || 'grid')}</span><span class='lb'>${n[0]}${n[1] ? '' : ' <small>(soon)</small>'}</span>${unread ? `<span class='bd'>${unread}</span>` : ''}</button></li>`;
     };
-    $('#side').innerHTML = `<div class='sbx-top'>${brandMark()}<span class='sbx-brand lb'>Basics</span><button class='sbx-tg' data-rail aria-label='${sidebarRail ? 'Expand' : 'Collapse'} sidebar' title='${sidebarRail ? 'Expand' : 'Collapse'} sidebar' aria-expanded='${!sidebarRail}'>${icon('panel')}</button></div><div class='sbx-role'>${ROLE_LABELS[currentRole]}</div>
+    $('#side').innerHTML = `<div class='sbx-top'>${brandMark()}<span class='sbx-brand lb'>Basics</span><button class='sbx-tg' data-rail aria-label='Hide sidebar' title='Hide sidebar (${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} + \\)' aria-expanded='true'>${icon('panel')}</button></div><div class='sbx-role'>${ROLE_LABELS[currentRole]}</div>
 ${action ? `<button class='sbx-create' ${action[1]} aria-label='${action[0]}' title='${action[0]}'><span class='tile'>${icon(action[2], 16)}</span><span class='lb'>${action[0]}</span></button>` : ''}
 ${currentRole === 'admin' ? `<button class='sbx-create sbx-find' data-find aria-label='Search features' title='Search features (${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'}+K)'><span class='tile'>${icon('search', 16)}</span><span class='lb'>Search features</span><small class='lb sbx-k'>${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}</small></button>` : ''}
 <div class='sbx-lab'>Menu</div><ul>${main.map(item).join('')}</ul>${extra.length ? `<div class='sbx-sep'></div><ul>${extra.map(item).join('')}</ul>` : ''}
 <div class='sbx-bottom'><div class='sbx-me' title='${E(who.name)}'><span class='sbx-av'>${E(initialsOf(who.name).slice(0, 1))}</span><span class='lb'><b>${E(who.name)}</b><small>${E(whoLine)}</small></span></div>
 <div class='sbx-icons'><button data-sbm aria-label='Switch light or dark mode' title='Light or dark mode'>${icon(dark ? 'sun' : 'moon')}</button><button data-sba aria-label='Switch theme colour' title='Theme colour'>${icon('palette')}</button><button data-out aria-label='Sign out' title='Sign out'>${icon('out')}</button></div></div>`;
+    if (typeof renderMobileBars === 'function') renderMobileBars();
 }
 
 document.addEventListener('click', e => {
     const t = e.target;
     if (t.closest('[data-rail]')) {
-        sidebarRail = !sidebarRail;
-        try {
-            localStorage.setItem('basics-rail', sidebarRail ? '1' : '0');
-        }
-        catch (x) { /* ignore */ }
-        renderSidebar();
-        const b = $('[data-rail]');
-        if (b)
-            b.focus();
+        setSidebarHidden(true);
+        return;
+    }
+    if (t.closest('[data-sshow]')) {
+        setSidebarHidden(false);
         return;
     }
     // The sidebar's theme buttons drive the header controls (one source of truth).
@@ -147,3 +171,11 @@ document.addEventListener('click', e => {
     $('#side') && $('#side').addEventListener('scroll', () => { tip.hidden = true; }, { passive: true });
     addEventListener('click', () => { tip.hidden = true; });
 })();
+
+// Ctrl/⌘ + \ hides or shows the sidebar (desktop).
+addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key === '\\' && typeof ME !== 'undefined' && ME && currentPage !== 'lecture') {
+        e.preventDefault();
+        setSidebarHidden(!sidebarHidden);
+    }
+});

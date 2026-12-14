@@ -9,7 +9,7 @@ const table = (h, r) => `<div style="overflow-x:auto"><table class="tb"><tr>${h.
 
 const statProgressCard = (a, v, t, p) => `<div class='card'><div class='sub'>${a}</div><div><span class='big' style='font-size:22px'>${v}</span> <span class='sub'>${t}</span></div><div class='mb'><i style='width:${p}%'></i></div></div>`;
 
-const pageHeader = (t, s, r = '') => `<div class='row' style='justify-content:space-between;align-items:flex-end;margin-bottom:16px'><div><h1 style='margin:0'>${t}</h1><p class='sub' style='margin:4px 0 0'>${s}</p></div><div>${r}</div></div>`;
+const pageHeader = (t, s, r = '') => `<div class='row phd' style='justify-content:space-between;align-items:flex-end;margin-bottom:16px'><div class='phd-t'><h1 style='margin:0'>${t}</h1><p class='sub' style='margin:4px 0 0'>${s}</p></div><div class='phd-a'>${r}</div></div>`;
 
 const inputField = (l, t = 'text', v = '', p = '') => `<label class='fl'>${l}<input type='${t}' value='${v}' placeholder='${p}'></label>`;
 
