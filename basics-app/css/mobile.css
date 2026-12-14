@@ -1,0 +1,167 @@
+/* ======================================================================
+   mobile.css: Basics as a phone app (≤ 820px). Top app bar, bottom tab bar,
+   a "More" sheet, bottom-sheet pop-ups, scrollable tables and bigger touch
+   targets. Everything here sits inside the media query, so the desktop web
+   app is unchanged.
+   ====================================================================== */
+
+#mtop, #mtab, #msheet { display:none; }
+
+@media (max-width:820px) {
+  :root { --mtop:56px; --mtab:64px; }
+
+  /* the desktop chrome steps aside */
+  aside.side, body > header, .fab { display:none !important; }
+  .app, .app.nolsb { display:block; padding:0 !important; }
+  .app main, .app.nolsb main, main.view {
+    padding:calc(var(--mtop) + env(safe-area-inset-top, 0px) + 14px) 16px calc(var(--mtab) + env(safe-area-inset-bottom, 0px) + 24px) !important;
+    min-height:100vh; border-radius:0 !important; margin:0 !important; border:0 !important;
+    background:var(--bg) !important;
+  }
+
+  /* ---------- top app bar ---------- */
+  #mtop {
+    display:block; position:fixed; top:0; left:0; right:0; z-index:30;
+    padding-top:env(safe-area-inset-top, 0px);
+    background:color-mix(in srgb, var(--bg) 86%, transparent);
+    backdrop-filter:saturate(1.6) blur(14px); -webkit-backdrop-filter:saturate(1.6) blur(14px);
+    border-bottom:1px solid var(--ln);
+  }
+  .mt-in { height:var(--mtop); display:flex; align-items:center; gap:6px; padding:0 10px 0 14px; }
+  .mt-mk { width:28px; height:28px; flex:none; }
+  .mt-mk .mc { fill:#0b0b0d; } .mt-mk .ma { fill:#fff; }
+  .mt-title { flex:1; min-width:0; font-size:17px; letter-spacing:-.01em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-left:6px; }
+  .mt-ic, .mt-av { all:unset; box-sizing:border-box; width:40px; height:40px; border-radius:50%; display:grid; place-items:center; color:var(--tx); cursor:pointer; position:relative; flex:none; }
+  .mt-ic:active, .mt-av:active { background:var(--s2); }
+  .mt-act { background:var(--crt, var(--cr)); color:#fff; width:36px; height:36px; }
+  .mt-av { width:34px; height:34px; margin-left:4px; background:var(--s2); font-weight:700; font-size:14px; }
+  .mt-dot { position:absolute; top:1px; right:1px; width:9px; height:9px; border-radius:50%; background:var(--cr); border:2px solid var(--bg); }
+
+  /* ---------- bottom tab bar ---------- */
+  #mtab {
+    display:flex; position:fixed; left:0; right:0; bottom:0; z-index:30;
+    padding:6px 6px calc(6px + env(safe-area-inset-bottom, 0px));
+    background:color-mix(in srgb, var(--pn) 90%, transparent);
+    backdrop-filter:saturate(1.6) blur(16px); -webkit-backdrop-filter:saturate(1.6) blur(16px);
+    border-top:1px solid var(--ln);
+  }
+  .mtb { all:unset; box-sizing:border-box; flex:1; min-width:0; height:52px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; color:var(--mu); cursor:pointer; -webkit-tap-highlight-color:transparent; }
+  .mtb-ic { position:relative; width:52px; height:28px; border-radius:14px; display:grid; place-items:center; transition:background .2s; }
+  .mtb-l { font-size:11px; font-weight:600; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .mtb.on { color:var(--tx); }
+  .mtb.on .mtb-ic { background:color-mix(in srgb, var(--cr) 16%, transparent); color:var(--cr); }
+  .mtb.on svg .f { fill-opacity:.4; }
+  .mtb:active .mtb-ic { transform:scale(.94); }
+  .mtb-bd { position:absolute; top:-3px; right:6px; min-width:17px; height:17px; padding:0 4px; border-radius:9px; background:var(--cr); color:#fff; font-size:10px; font-weight:700; display:grid; place-items:center; box-sizing:border-box; }
+
+  /* ---------- "More" sheet ---------- */
+  #msheet { display:block; position:fixed; inset:0; z-index:85; }
+  .ms-scrim { position:absolute; inset:0; background:rgba(0,0,0,.45); opacity:0; transition:opacity .2s; }
+  .ms-box {
+    position:absolute; left:0; right:0; bottom:0; max-height:88vh; overflow:auto;
+    background:var(--pn); border-radius:24px 24px 0 0; padding:8px 16px calc(18px + env(safe-area-inset-bottom, 0px));
+    transform:translateY(100%); transition:transform .24s cubic-bezier(.2,.8,.2,1);
+    box-shadow:0 -20px 60px rgba(0,0,0,.3);
+  }
+  #msheet.open .ms-scrim { opacity:1; }
+  #msheet.open .ms-box { transform:none; }
+  .ms-grab { width:40px; height:5px; border-radius:3px; background:var(--ln2); margin:4px auto 14px; }
+  .ms-me { display:flex; align-items:center; gap:12px; padding:4px 4px 14px; }
+  .ms-me .sbx-av { width:42px; height:42px; font-size:16px; }
+  .ms-me b { display:block; font-size:16px; }
+  .ms-me small { color:var(--mu); font-size:13px; }
+  .ms-acts { display:grid; gap:8px; margin-bottom:14px; }
+  .ms-acts .btn { width:100%; justify-content:center; min-height:48px; }
+  .ms-grid { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:6px 4px; }
+  .ms-it { all:unset; box-sizing:border-box; display:flex; flex-direction:column; align-items:center; gap:6px; padding:10px 2px; border-radius:16px; font-size:12px; font-weight:600; text-align:center; color:var(--tx); cursor:pointer; line-height:1.2; }
+  .ms-ic { position:relative; width:52px; height:52px; border-radius:16px; background:var(--s2); display:grid; place-items:center; color:var(--tx); }
+  .ms-it.on .ms-ic { background:color-mix(in srgb, var(--cr) 18%, transparent); color:var(--cr); }
+  .ms-it:active .ms-ic { transform:scale(.94); }
+  .ms-row { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin-top:16px; padding-top:14px; border-top:1px solid var(--ln); }
+  .ms-row .btn { min-height:46px; justify-content:center; padding:0 8px; font-size:13px; gap:6px; }
+
+  /* ---------- page content ---------- */
+  main h1 { font-size:28px !important; letter-spacing:-.02em; }
+  .phd { flex-direction:column; align-items:stretch !important; gap:12px; }
+  .phd-a { display:flex; flex-wrap:wrap; gap:8px; }
+  .phd-a > .btn, .phd-a > a.btn, .phd-a > form { flex:1 1 auto; }
+  .phd-a > form { display:flex; gap:8px; flex-wrap:wrap; }
+  .phd-a > form > * { flex:1 1 140px; }
+  .btn { min-height:44px; }
+  .btn.sm { min-height:36px; }
+  input, select, textarea { font-size:16px !important; }   /* no iOS zoom on focus */
+
+  .card { border-radius:18px; }
+  .row { flex-wrap:wrap; }
+
+  /* tabs scroll sideways instead of wrapping */
+  .stabs { display:flex; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; max-width:100%; -webkit-overflow-scrolling:touch; }
+  .stabs::-webkit-scrollbar { display:none; }
+  .stabs button { flex:none; white-space:nowrap; }
+
+  /* tables scroll sideways inside their card */
+  .stable, .card:has(> table.tb), .card:has(> .tb) { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  table.tb { min-width:100%; }
+  table.tb th { white-space:nowrap; }
+  table.tb td { vertical-align:top; }
+
+  /* list rows with buttons: text on top, status and buttons underneath */
+  .li:has(.btn) { flex-wrap:wrap; row-gap:10px; }
+  .li:has(.btn) > :first-child { flex:1 1 100%; min-width:0; }
+  .li:has(.btn) > span:has(> .btn) { flex:1 1 auto; display:flex; gap:8px; }
+  .li:has(.btn) .btn { flex:1 1 auto; justify-content:center; }
+
+  /* fold-out course / Basics cards: keep the header on one tidy line */
+  .acc2 { gap:10px; }
+  .acc2 > span:first-child { min-width:0; flex:1; }
+  .acc2 > span:first-child b { text-transform:none !important; font-size:15px; line-height:1.25; display:inline-block; }
+  .acc2 > span:last-child { gap:8px !important; flex:none; }
+  .acc2 > span:last-child > span:first-child .sub { display:none; }
+  .acc2 > span:last-child > span:first-child br { display:none; }
+  .acc2 > span:last-child > span:first-child b { font-size:12px !important; white-space:nowrap; }
+  .acc2 > span:last-child > span[style*="width:110px"] { display:none; }
+  .acc2 .sqb { width:44px; height:44px; flex:none; }
+
+  /* nothing may push past the edge of its box */
+  main.view, .smodal-box { overflow-wrap:anywhere; }
+  main.view input, main.view textarea, main.view select, .smodal-box input, .smodal-box textarea, .smodal-box select { max-width:100%; box-sizing:border-box; }
+  main.view textarea, .smodal-box textarea { width:100%; }
+  main.view input[type=file], .smodal-box input[type=file] { width:100%; font-size:14px !important; }
+  main.view img, main.view video, main.view canvas, main.view iframe { max-width:100%; }
+  .card, .smodal-box { min-width:0; }
+  [style*="display:grid"] > *, .stack > *, .tbld > * { min-width:0; }
+
+  /* the assignment builder: one column, compact question header */
+  .tbld { grid-template-columns:minmax(0, 1fr) !important; }
+  .tb-qh { flex-wrap:wrap; }
+  .tb-qa .dd, .tb-qa .dd-t { min-width:0 !important; width:150px; }
+  .tb-c { flex-wrap:wrap; }
+  .tb-c > input { flex:1 1 100% !important; }
+  .tb-opt { flex-wrap:wrap; }
+
+  /* grids collapse to one column */
+  .sgrid, .grid2, .grid3, .kpis { grid-template-columns:minmax(0, 1fr) !important; }
+
+  /* ---------- pop-ups become bottom sheets ---------- */
+  .smodal { place-items:end stretch; padding:0; }
+  .smodal-box, .smodal-box.wide {
+    width:100% !important; max-height:92vh; border-radius:24px 24px 0 0;
+    padding:22px 18px calc(20px + env(safe-area-inset-bottom, 0px));
+    animation:msUp .24s cubic-bezier(.2,.8,.2,1);
+  }
+  .smodal-box::before { content:''; display:block; width:40px; height:5px; border-radius:3px; background:var(--ln2); margin:-10px auto 12px; }
+  .sform-foot { position:sticky; bottom:calc(-20px - env(safe-area-inset-bottom, 0px)); background:var(--pn); padding:12px 0 4px; margin-top:12px; display:flex; flex-wrap:wrap; gap:8px; }
+  .sform-foot .btn { flex:1 1 auto; justify-content:center; }
+
+  /* search palette and toasts clear the bars */
+  #finder { padding-top:calc(var(--mtop) + 12px); }
+  .toast, #toast { bottom:calc(var(--mtab) + 16px + env(safe-area-inset-bottom, 0px)) !important; }
+}
+
+@keyframes msUp { from { transform:translateY(100%); } }
+
+/* the reading view (a lesson) keeps the whole screen */
+@media (max-width:820px) {
+  body.reading #mtab { display:none; }
+  body.reading .app main { padding-bottom:calc(24px + env(safe-area-inset-bottom, 0px)) !important; }
+}
