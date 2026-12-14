@@ -114,6 +114,37 @@ To update by hand instead: `cd ~/basics/deploy && sudo bash update.sh`
 
 ---
 
+## Moving from Render to the Oracle server
+
+Everything on Render (schools, accounts, fees, payments, results, Basics and the
+uploaded files, which Render kept inside the database) can be copied across.
+
+1. Do sections 1 to 3 above (Oracle server, deploy key, `setup-server.sh` twice).
+   In `.env`, copy your keys from Render (Render, your service, Environment):
+   `BASICS_BREVO_API_KEY`, `BASICS_SMTP_FROM`, `BASICS_AI_*` (the same AI settings
+   you use on Render), `BASICS_BACKUP_AI_*`, `BASICS_PAYSTACK_SECRET_KEY` and
+   `BASICS_YOUTUBE_API_KEY`. Then `sudo docker compose up -d`.
+2. Copy the data. Get `DATABASE_URL` from Render's Environment page, then:
+   ```bash
+   cd ~/basics/deploy
+   bash import-from-render.sh 'postgresql://...neon.tech/neondb?sslmode=require'
+   ```
+   It stops Basics, copies everything, starts it again and prints how many schools
+   and accounts arrived. Render's database is only read, never changed. Skip
+   section 4 (create a school): your schools came across.
+3. Point the services at the new address (`BASICS_PUBLIC_URL` in `.env`):
+   - **Brevo**: Security, Authorised IPs: add the Oracle server's IP (or switch the
+     check off), or sign-in emails are refused.
+   - **Paystack**: Settings, API Keys & Webhooks: webhook URL
+     `https://<your address>/api/school/paystack/webhook`.
+4. Sign in on the new address and check a few things. Then, in Render, **Suspend**
+   the service so nobody keeps using the old copy (anything done there after the
+   import is not copied). Keep Render's database for a week as a fallback, then
+   delete it.
+
+Run the import again later with `--replace` at the end to start over from Render's
+data (it replaces everything on the Oracle server).
+
 ## AI limits (read this)
 
 The server can handle hundreds of students at once. **The free AI quota is the real
