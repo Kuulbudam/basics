@@ -17,6 +17,13 @@ pages.spay = () => {
 ${open ? payrunView(open) : ''}</div>`;
 };
 
+// Does the name the bank holds look like this staff member? (Any shared name, in any order.)
+const nameMatches = (staff, bank) => {
+    const words = x => new Set((x || '').toLowerCase().split(/[^a-z]+/).filter(w => w.length > 1));
+    const a = words(staff);
+    return [...words(bank)].some(w => a.has(w));
+};
+
 const monthName = m => new Date(m + '-01T12:00:00').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
 
 function payrunView(r) {
@@ -29,7 +36,8 @@ function payrunView(r) {
     const unchecked = due.some(s => !s.account_name);
     const payCell = s => s.pay_status === 'success' ? pill('Paid', 'ok') : s.pay_status === 'pending' ? pill('Sending', 'wait')
         : s.pay_status === 'failed' ? pill('Failed', 'bad') : '';
-    const acct = s => s.account_name ? `<div class='spay-ok'>${icon('check', 13)} ${E(s.account_name)}</div>` : s.pay_error ? `<div class='spay-err'>${E(s.pay_error)}</div>` : '';
+    const acct = s => s.account_name ? (nameMatches(s.name, s.account_name) ? `<div class='spay-ok'>${icon('check', 13)} Bank name: ${E(s.account_name)}</div>`
+        : `<div class='spay-err'>The bank says this account belongs to ${E(s.account_name)}, not ${E(s.name)}. Check the number before paying.</div>`) : s.pay_error ? `<div class='spay-err'>${E(s.pay_error)}</div>` : '';
     return `<div class='card'><div class='row' style='justify-content:space-between;flex-wrap:wrap;gap:8px'><div><b>${monthName(r.month)}</b> ${pill(r.status)}<div class='sub'>${r.payslips.length} staff · net ${money(r.total_net)}${r.approved_by ? ' · approved by ' + E(r.approved_by) : ''}</div></div><div class='row' style='gap:8px;flex-wrap:wrap'>
 ${r.status === 'draft' && can('payroll', 'edit') ? `<button class='btn' data-payredo='${r.month}'>Recalculate</button>` : ''}
 ${r.status === 'draft' && can('payroll', 'approve') ? (mine ? `<span class='sub'>Someone else must approve this</span>` : `<button class='btn p' data-payact='${r.id}:approve'>Approve</button>`) : ''}
@@ -77,7 +85,7 @@ document.addEventListener('click', async e => {
         const r = SC['payrun:' + x.dataset.paysend], total = +x.dataset.total;
         const due = r.payslips.filter(s => s.net > 0 && s.pay_status !== 'pending' && s.pay_status !== 'success');
         openModal(`<h2>Send ${money(total)}?</h2><p class='sub'>${plural(due.length, 'salary', 'salaries')} for ${monthName(r.month)} will be sent from the school’s Paystack balance. Make sure the balance covers this plus Paystack’s transfer fees. This cannot be undone.</p>
-<div class='card stable' style='margin:12px 0'><table class='tb'><tbody>${due.map(s => `<tr><td><b>${E(s.account_name)}</b><div class='sub'>${E(s.bank_name)} ${E(s.bank_account)}</div></td><td class='nr'>${money(s.net)}</td></tr>`).join('')}</tbody></table></div>
+<div class='card stable' style='margin:12px 0'><table class='tb'><tbody>${due.map(s => `<tr><td><b>${E(s.name)}</b><div class='sub'>${E(s.bank_name)} ${E(s.bank_account)} · bank name: ${E(s.account_name)}${nameMatches(s.name, s.account_name) ? '' : ` <span class='spay-warn'>does not match</span>`}</div></td><td class='nr'>${money(s.net)}</td></tr>`).join('')}</tbody></table></div>
 <div class='sform-foot'><button class='btn p' data-paysendgo='${r.id}' data-total='${total}'>Send ${money(total)}</button><button class='btn' data-mclose>Cancel</button></div>`);
         return;
     }

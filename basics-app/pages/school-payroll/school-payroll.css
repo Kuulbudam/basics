@@ -22,3 +22,4 @@
 .spay-ok { display:flex; align-items:center; gap:4px; margin-top:4px; font-size:12px; font-weight:600; color:color-mix(in srgb,#2fbf71 80%,var(--tx)); }
 .spay-err { margin-top:4px; font-size:12px; color:var(--cr); max-width:320px; }
 .spay-how { margin:12px 0 0; }
+.spay-warn { color:var(--cr); font-weight:600; }
