@@ -57,7 +57,7 @@ services:
     mem_limit: ${WORKER_MEMORY:-1g}
 
   db:
-    image: postgres:16-alpine
+    image: postgres:17-alpine
     restart: unless-stopped
     environment:
       POSTGRES_DB: basics
@@ -110,7 +110,7 @@ services:
       options: {max-size: "20m", max-file: "5"}
 
   backup:
-    image: postgres:16-alpine
+    image: postgres:17-alpine
     restart: unless-stopped
     environment:
       PGPASSWORD: ${POSTGRES_PASSWORD}

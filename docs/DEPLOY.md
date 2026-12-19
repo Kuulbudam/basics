@@ -114,6 +114,62 @@ To update by hand instead: `cd ~/basics/deploy && sudo bash update.sh`
 
 ---
 
+## Sharing a server that already runs another site (for example Atelier)
+
+One Oracle Always Free account gets a limited amount of Ampere compute in total,
+and an existing site may already use all of it. Basics can then live on the same
+server, next to the other site, without touching it. The server's own Caddy serves
+both addresses; Basics runs in Docker on `127.0.0.1:8090` (not reachable from outside).
+
+1. Add a DNS **A record** for the Basics address (for example `basics` on
+   `atlcandela.name.ng`) pointing at the server's IP.
+2. On the server: clone this repository (section 2 above), then
+   ```bash
+   cd ~/basics/deploy
+   bash setup-shared.sh you@example.com basics.atlcandela.name.ng
+   nano .env        # your keys (copy them from Render if you are moving)
+   bash setup-shared.sh you@example.com basics.atlcandela.name.ng
+   ```
+   The second run builds Basics, starts it, and adds the address to `/etc/caddy`
+   (`/etc/caddy/basics.caddy`, imported at the end of the Caddyfile). The other
+   site's settings are left as they are.
+3. Moving from Render: run `bash import-from-render.sh '<Render DATABASE_URL>'`
+   (next section, step 2 onwards).
+
+If the other site's setup ever rewrites `/etc/caddy/Caddyfile`, Basics stops
+answering; `sudo bash update.sh` (or running `setup-shared.sh` again) puts it back.
+
+## Moving from Render to the Oracle server
+
+Everything on Render (schools, accounts, fees, payments, results, Basics and the
+uploaded files, which Render kept inside the database) can be copied across.
+
+1. Do sections 1 to 3 above (Oracle server, deploy key, `setup-server.sh` twice).
+   In `.env`, copy your keys from Render (Render, your service, Environment):
+   `BASICS_BREVO_API_KEY`, `BASICS_SMTP_FROM`, `BASICS_AI_*` (the same AI settings
+   you use on Render), `BASICS_BACKUP_AI_*`, `BASICS_PAYSTACK_SECRET_KEY` and
+   `BASICS_YOUTUBE_API_KEY`. Then `sudo docker compose up -d`.
+2. Copy the data. Get `DATABASE_URL` from Render's Environment page, then:
+   ```bash
+   cd ~/basics/deploy
+   bash import-from-render.sh 'postgresql://...neon.tech/neondb?sslmode=require'
+   ```
+   It stops Basics, copies everything, starts it again and prints how many schools
+   and accounts arrived. Render's database is only read, never changed. Skip
+   section 4 (create a school): your schools came across.
+3. Point the services at the new address (`BASICS_PUBLIC_URL` in `.env`):
+   - **Brevo**: Security, Authorised IPs: add the Oracle server's IP (or switch the
+     check off), or sign-in emails are refused.
+   - **Paystack**: Settings, API Keys & Webhooks: webhook URL
+     `https://<your address>/api/school/paystack/webhook`.
+4. Sign in on the new address and check a few things. Then, in Render, **Suspend**
+   the service so nobody keeps using the old copy (anything done there after the
+   import is not copied). Keep Render's database for a week as a fallback, then
+   delete it.
+
+Run the import again later with `--replace` at the end to start over from Render's
+data (it replaces everything on the Oracle server).
+
 ## AI limits (read this)
 
 The server can handle hundreds of students at once. **The free AI quota is the real

@@ -67,8 +67,9 @@ if [ ! -f .env ]; then
   chmod 600 .env
   echo
   echo "    Address: https://$DOMAIN"
-  echo "    Now edit .env and fill in BASICS_SMTP_USER / BASICS_SMTP_PASSWORD / BASICS_SMTP_FROM"
-  echo "    and BASICS_AI_API_KEY, then run this script again:   bash setup-server.sh $EMAIL"
+  echo "    Now edit .env: email (BASICS_BREVO_API_KEY, or BASICS_SMTP_USER / BASICS_SMTP_PASSWORD),"
+  echo "    BASICS_SMTP_FROM and BASICS_AI_API_KEY, then run this script again:   bash setup-server.sh $EMAIL"
+  echo "    Moving from Render? See docs/DEPLOY.md, 'Moving from Render to the Oracle server'."
   echo "    Copy BACKUP_PASSPHRASE from .env somewhere safe (a password manager)."
   exit 0
 fi
