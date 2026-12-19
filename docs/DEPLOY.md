@@ -114,6 +114,31 @@ To update by hand instead: `cd ~/basics/deploy && sudo bash update.sh`
 
 ---
 
+## Sharing a server that already runs another site (for example Atelier)
+
+One Oracle Always Free account gets a limited amount of Ampere compute in total,
+and an existing site may already use all of it. Basics can then live on the same
+server, next to the other site, without touching it. The server's own Caddy serves
+both addresses; Basics runs in Docker on `127.0.0.1:8090` (not reachable from outside).
+
+1. Add a DNS **A record** for the Basics address (for example `basics` on
+   `atlcandela.name.ng`) pointing at the server's IP.
+2. On the server: clone this repository (section 2 above), then
+   ```bash
+   cd ~/basics/deploy
+   bash setup-shared.sh you@example.com basics.atlcandela.name.ng
+   nano .env        # your keys (copy them from Render if you are moving)
+   bash setup-shared.sh you@example.com basics.atlcandela.name.ng
+   ```
+   The second run builds Basics, starts it, and adds the address to `/etc/caddy`
+   (`/etc/caddy/basics.caddy`, imported at the end of the Caddyfile). The other
+   site's settings are left as they are.
+3. Moving from Render: run `bash import-from-render.sh '<Render DATABASE_URL>'`
+   (next section, step 2 onwards).
+
+If the other site's setup ever rewrites `/etc/caddy/Caddyfile`, Basics stops
+answering; `sudo bash update.sh` (or running `setup-shared.sh` again) puts it back.
+
 ## Moving from Render to the Oracle server
 
 Everything on Render (schools, accounts, fees, payments, results, Basics and the

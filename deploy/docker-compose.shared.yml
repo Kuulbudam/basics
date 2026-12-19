@@ -1,0 +1,24 @@
+# Sharing a server that already runs a website with its own Caddy (for example
+# the Oracle server that hosts Atelier). Used on top of docker-compose.yml:
+# setup-shared.sh puts COMPOSE_FILE=docker-compose.yml:docker-compose.shared.yml
+# in .env, so every "docker compose" command picks both files up by itself.
+#
+# Differences from the stand-alone setup:
+#   - no Caddy container: the server's own Caddy serves Basics at its address
+#     and passes requests to 127.0.0.1:8090 (reachable only from the server itself)
+#   - smaller memory limits, so the other site keeps plenty of room
+
+services:
+  caddy:
+    profiles: ["off"]           # never started: the server's Caddy is used instead
+
+  web:
+    ports:
+      - "127.0.0.1:${BASICS_LOCAL_PORT:-8090}:8000"
+    mem_limit: ${WEB_MEMORY:-1g}
+
+  worker:
+    mem_limit: ${WORKER_MEMORY:-768m}
+
+  db:
+    mem_limit: ${DB_MEMORY:-1g}
